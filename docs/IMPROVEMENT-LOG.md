@@ -21,3 +21,9 @@ The controls now wrap using their usable width. The new browser check measures e
 I cleared fixture preferences, went through the five tour steps by keyboard, pasted Markdown, reviewed and installed into an empty library and reopened the app. What’s new appeared on the next launch. Its recovery card said to use Maintain library in Add skills. That menu entry no longer exists. The single item also showed as “1 skills” in All skills.
 
 The card now names the current location and opens Maintenance directly. The list uses the singular for one match. The browser assertion caught the obsolete link before the change. Afterward I followed the link to Backup and restore, returned to Installed, searched for a phrase inside the first skill and opened it. The imported bytes matched and no agent request occurred. The scripted run took 1.84 seconds, excluding human reading time. A second run used a narrow window with about 200 entries. I kept the tour and release notice available and left the app version unchanged.
+
+## 4. Return to the same copy by keyboard
+
+I opened the last Installed copy in a roughly 200-entry library and pressed Escape. The browser test found focus on Settings & AI instead of the selected agent copy. Redrawing the list removed the original button. The first Linux browser CI run also caught the Maintenance assertion inspecting a detached button after the browser's default Escape handling.
+
+Installed rows now give the existing focus restoration code an ID based on the catalog key. Actions inside a row can return to its name. After the dialog's close event, both the last-copy and Maintenance checks pass at 390 px. I kept the redraw so edits remain visible and kept the exact focus assertions, waiting for the actual event rather than adding a delay.
