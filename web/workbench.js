@@ -164,6 +164,12 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   try {
     if (b.id === 'resume-multi-copy') paintMultiCopy();
+    if (b.dataset.contextEdit) {
+      if (!requireIdle()) return;
+      b.disabled = true;
+      activeDraft = await maintApi('edit-installed', { id: b.dataset.contextEdit });
+      editorForm();
+    }
     if (b.id === 'edit-draft') editorForm();
     if (b.id === 'revise-draft') revisionForm();
     if (b.id === 'draft-back') previewDraft(activeDraft);

@@ -47,7 +47,7 @@ class AdvancedDrafts:
     def fork_folder(self,draft,folder,target_root=None,target_agent=None,candidate="0"):
         result=self.stage([folder],draft['kind'],draft['source'],target_root or draft.get('target_root'),[target_root] if target_root else draft.get('conflict_roots'))
         new=self.drafts[result['draft']]
-        for key in ('project_path','target_agent','presentation','updateExpected'):
+        for key in ('project_path','target_agent','presentation','updateExpected','editTarget'):
             if key in draft and target_root is None:new[key]=draft[key]
         if target_agent:new['target_agent']=target_agent
         for key in ('upstream','baselines'):

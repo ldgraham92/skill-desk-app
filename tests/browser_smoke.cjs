@@ -434,6 +434,27 @@ const [url,fixture,out]=process.argv.slice(2);
   await page.keyboard.press('Escape');await page.evaluate(()=>window.dialogClosed);
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.libraryDetail||document.activeElement.id),id);
  });
+ await checked('Edit context descriptions only through reviewed replacement',async()=>{
+  await page.locator('[data-view=manage]').press('Enter');
+  await page.locator('[data-manage-tab=installed]').first().press('Enter');
+  const folder=fixture+'/skills/context-edit',file=folder+'/SKILL.md';
+  fs.mkdirSync(folder);
+  const original='---\nname: context-edit\ndescription: A long and repetitive description for editing a draft.\n---\nLocal instructions.';
+  fs.writeFileSync(file,original);fs.writeFileSync(folder+'/notes.md','Keep me');
+  await page.locator('.library-name[data-library-detail="context-edit"]').waitFor();
+  await page.locator('#context-report').press('Enter');await page.locator('#context-agent').selectOption('codex');
+  await page.locator('[data-context-edit="context-edit"]').press('Enter');
+  const revised=original.replace(/A long.*draft\./,'Edit drafts.');
+  await page.locator('#draft-content').fill(revised);await page.locator('#validate-draft').press('Enter');
+  await page.locator('#apply-draft:enabled').press('Enter');await page.locator('#compare-replacement').press('Enter');
+  assert.equal(fs.readFileSync(file,'utf8'),original);assert.ok(await page.locator('#replace-skill').isDisabled());
+  await page.locator('#confirm-replacement').check();await page.locator('#replace-skill').press('Enter');
+  await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});
+  assert.equal(fs.readFileSync(file,'utf8'),revised);assert.equal(fs.readFileSync(folder+'/notes.md','utf8'),'Keep me');
+  assert.ok(fs.readdirSync(fixture+'/state/archive').some(key=>{
+    const path=fixture+'/state/archive/'+key+'/skill/SKILL.md';return fs.existsSync(path)&&fs.readFileSync(path,'utf8')===original;
+  }));
+ });
  await checked('No runtime or console errors',async()=>assert.deepEqual(errors,[]));
  }catch(error){fs.writeFileSync(out+'/failure.txt',await page.locator('body').innerText());await page.screenshot({animations:'disabled',path:out+'/failure.png'});throw error;}finally{fs.writeFileSync(out+'/checks.json',JSON.stringify({url,checks,errors},null,2));await browser.close();}
  console.log(JSON.stringify(checks));
