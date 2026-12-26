@@ -1,6 +1,5 @@
 'use strict';
 let maintData = null,
-  maintRows = [],
   maintReview = null,
   maintBackup = null,
   maintFile = null,
@@ -59,9 +58,6 @@ async function maintenanceHome() {
   maintFrame(
     'Maintain library',
     `<p>Review local changes, updates, backups, and recovery. Agent calls occur only when you explicitly start one.</p>${maintData.warnings.map((w) => `<p class="form-error">${esc(w)}</p>`).join('')}<div class="maint-grid">${[
-      ['search', 'Search and organize'],
-      ['updates', 'Upstream updates'],
-      ['collections', 'Local collections'],
       ['duplicates', 'Find duplicates'],
       ['backup', 'Backup and restore'],
       ['storage', 'Storage and cleanup'],
@@ -84,7 +80,7 @@ function maintSearchForm(query = {}) {
       .map((s) => `<option>${esc(s)}</option>`)
       .join(
         '',
-      )}</select></label><button class="text-link" id="maint-delete-search">Delete selected search</button><div id="maint-results" aria-live="polite"></div>`,
+      )}</select></label><button class="text-link" id="maint-delete-search">Delete selected search</button>`,
   );
 }
 function maintQuery() {
@@ -101,29 +97,22 @@ function maintQuery() {
       : 0,
   };
 }
-function maintPaintRows(result) {
-  maintRows = result.results;
-  $('#maint-results').innerHTML =
-    `<p>${maintRows.length} matching skills.${result.partial ? ' Search reached a scan limit.' : ''}</p><div class="manage-actions"><button class="button" data-maint-batch="favorite">Favorite selected</button><button class="button" data-maint-batch="export">Export selected</button><button class="button" data-maint-batch="archive">Review archive</button></div>${maintRows.map((r) => `<article class="readiness-entry"><label class="checkbox-label"><input type="checkbox" data-maint-select="${esc(r.id)}">${esc(r.name)}</label><p class="source-path">${esc(r.folder)}</p><p>${esc(r.harnesses.map(harnessLabel).join(', '))} · ${esc(r.origin)}</p><div class="manage-actions"><button class="button" data-maint-notes="${esc(r.id)}">Notes and tags</button><button class="button" data-maint-provenance="${esc(r.id)}">Origin and updates</button><button class="button" data-maint-quality="${esc(r.id)}">Check quality</button></div></article>`).join('')}`;
+function applyInstalledFilters(values) {
+  filters = values;
+  query = $('#search').value = values.text || '';
+  if (values.project) projectSelection = values.project;
+  modal.close();
+  renderManage();
 }
 function maintSelected() {
-  return [...modal.querySelectorAll('[data-maint-select]:checked')].map(
-    (e) => e.dataset.maintSelect,
-  );
+  return modal.open
+    ? [...modal.querySelectorAll('[data-maint-select]:checked')].map((e) => e.dataset.maintSelect)
+    : [...document.querySelectorAll('[data-installed-select]:checked')].map(
+        (e) => e.dataset.installedSelect,
+      );
 }
 async function maintPage(page) {
-  if (!maintData) maintData = await maintApi('overview');
-  if (page === 'search') {
-    maintSearchForm();
-    maintPaintRows(await maintApi('search', { query: {} }));
-  }
-  if (page === 'updates') {
-    const entries = maintData.entries;
-    maintFrame(
-      'Upstream updates',
-      `<p>Select up to ten imported skills to check. Checks download repository files for comparison; they do not install updates.</p>${entries.map((r) => `<label class="checkbox-label"><input type="checkbox" data-maint-select="${esc(r.id)}">${esc(r.name)}</label>`).join('')}<button class="button primary" id="maint-check-updates">Check selected sources</button>`,
-    );
-  }
+  maintData = await maintApi('overview');
   if (page === 'duplicates') {
     const r = await maintApi('duplicates');
     maintFrame(
@@ -298,8 +287,7 @@ function maintChangedDraft(r) {
 document.addEventListener('change', async (e) => {
   if (e.target.id === 'maint-saved-search' && e.target.value) {
     const q = maintData.organization.searches[e.target.value];
-    maintSearchForm(q);
-    maintPaintRows(await maintApi('search', { query: q }));
+    applyInstalledFilters(q);
   }
 });
 document.addEventListener('click', async (e) => {
@@ -308,7 +296,11 @@ document.addEventListener('click', async (e) => {
   try {
     if (b.id === 'maintenance') await maintenanceHome();
     if (b.dataset.maintPage) await maintPage(b.dataset.maintPage);
-    if (b.id === 'maint-search') maintPaintRows(await maintApi('search', { query: maintQuery() }));
+    if (b.id === 'advanced-filters') {
+      maintData = await maintApi('overview');
+      maintSearchForm({ ...filters, text: query });
+    }
+    if (b.id === 'maint-search') applyInstalledFilters(maintQuery());
     if (b.id === 'maint-save-search') {
       const query = maintQuery();
       maintFrame(
@@ -329,6 +321,7 @@ document.addEventListener('click', async (e) => {
       await maintenanceHome();
     }
     if (b.dataset.maintNotes) {
+      maintData = await maintApi('overview');
       const id = b.dataset.maintNotes,
         entry = maintData.entries.find((x) => x.id === id),
         value = maintData.organization.skills[entry.folder] || {};
@@ -352,7 +345,9 @@ document.addEventListener('click', async (e) => {
             favorite: $('#maint-favorite').checked,
           });
           saved = (await api('/api/preferences')).saved;
-          await maintenanceHome();
+          searchKey = '';
+          await loadManage();
+          modal.close();
         } catch (error) {
           errorMessage(error.message);
         }
@@ -402,8 +397,7 @@ document.addEventListener('click', async (e) => {
       });
       toast('Revision preference saved');
     }
-    if (b.id === 'maint-check-updates')
-      await startJob('workbench', { op: 'updates-check', ids: maintSelected() });
+
     if (b.id === 'maint-prepare-update') {
       const resolutions = {};
       maintReview.conflicts.forEach((x, i) => {
@@ -438,6 +432,7 @@ document.addEventListener('click', async (e) => {
               'Archive results',
               `<pre class="skill-preview">${esc(JSON.stringify(result.results, null, 2))}</pre>`,
             );
+            checkedSkills.clear();
             await loadManage();
           } catch (error) {
             errorMessage(error.message);

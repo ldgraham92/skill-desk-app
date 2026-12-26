@@ -404,6 +404,8 @@ def serve(catalog, port, generate, manager=None):
                             folder = Path(catalog.files[row['id']]).parent
                             listing['installed'].append(dict(id=row['id'], name=row['name'], description=row['summary'], kind=record.get('kind', 'Existing'), source=record.get('source', row['library']), harnesses=row['harnesses'], project=projects.scope(row['library']),location=str(folder), error=row.get('error',''), fingerprint=fingerprint(folder), linked=folder.is_symlink(), defaultLibrary=False))
                 for item in listing['installed']:
+                    extra = workbench.library.data['skills'].get(item['location'], {})
+                    item.update(tags=extra.get('tags',[]), collections=extra.get('collections',[]))
                     item['duplicates']=[dict(location=other.get('location',''),agents=other.get('harnesses',[]),project=other.get('project')) for other in listing['installed'] if other['id']!=item['id'] and other['name'].casefold()==item['name'].casefold() and set(other.get('harnesses',[]))&set(item.get('harnesses',[]))]
                 data, mime = json.dumps(listing).encode(), 'application/json'
             elif path == '/api/usage-sources':
@@ -474,7 +476,7 @@ def serve(catalog, port, generate, manager=None):
                     elif action == 'workbench':
                         if manager.busy and payload.get('op') not in {'overview','search'}:raise ValueError('Wait for the running job before changing the library.')
                         result=workbench.handle(payload)
-                        changed.set()
+                        if payload.get('op') not in {'overview','search'}: changed.set()
                     elif action == 'provider-models':
                         from .opencode_support import models
                         from .providers import executable
@@ -711,7 +713,8 @@ def serve(catalog, port, generate, manager=None):
                         catalog.refresh(generate=False)
                     else:
                         self.json_reply(404, {'error': 'Unknown action'}); return
-                catalog.notify()
+                if action != 'workbench' or payload.get('op') not in {'overview','search'}:
+                    catalog.notify()
                 self.json_reply(200, result)
             except Exception as e:
                 self.json_reply(400, {'error': str(e)})

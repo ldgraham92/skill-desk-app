@@ -31,8 +31,6 @@ async function loadProjects() {
   if (view === 'manage' && !modal.open) renderManage();
 }
 
-const documentIcon =
-  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></svg>';
 function displaySkillName(name) {
   return (
     { tdd: 'Test-driven development', 'ai-hero': 'AI Hero', pstack: 'PStack' }[name] ||
@@ -62,7 +60,7 @@ function sourceLabel(skill) {
   );
 }
 function libraryHeader() {
-  return `<div class="library-heading"><div><h1>Manage skills</h1><p>Choose the skills you work with.</p></div><div class="library-tools">${typeof multiCopy !== 'undefined' && multiCopy ? '<button class="button" id="resume-multi-copy">Review pending copies</button>' : ''}<button class="button" id="library-settings">Library settings &amp; AI descriptions</button><details class="action-menu" id="add-skills-menu"><summary class="button primary">Add skills <span aria-hidden="true">⌄</span></summary><div class="action-popover"><button data-manage-tab="discover">Browse collections</button><button id="create-skill">Create with an agent</button><button id="import-skill">Import from GitHub or Markdown</button><button id="import-package">Import a package</button><button id="nearby-receive">Receive from a device</button><button id="export-package">Export a package</button><button id="saved-drafts">Saved drafts</button><button id="maintenance">Maintain library</button><button id="installation-history-menu">Installation history</button></div></details></div></div><nav class="library-tabs" aria-label="Manage skills sections">${[
+  return `<div class="library-heading"><div><h1>Manage skills</h1><p>Choose the skills you work with.</p></div><div class="library-tools">${typeof multiCopy !== 'undefined' && multiCopy ? '<button class="button" id="resume-multi-copy">Review pending copies</button>' : ''}<button class="button" id="maintenance">Maintenance</button><button class="button" id="library-settings">Settings &amp; AI</button><details class="action-menu" id="add-skills-menu"><summary class="button primary">Add skills <span aria-hidden="true">⌄</span></summary><div class="action-popover"><button data-manage-tab="discover">Browse collections</button><button id="create-skill">Create with an agent</button><button id="import-skill">Import from GitHub or Markdown</button><button id="import-package">Import a package</button><button id="nearby-receive">Receive from a device</button><button id="export-package">Export a package</button><button id="saved-drafts">Saved drafts</button><button id="installation-history-menu">Installation history</button></div></details></div></div><nav class="library-tabs" aria-label="Manage skills sections">${[
     ['installed', 'Installed'],
     ['discover', 'Discover'],
     ['for-you', 'For you'],
@@ -78,7 +76,36 @@ function updateLabel(s) {
   const row = updateStatuses.get(s.location);
   return row ? `<small>${esc(row.status)}</small>` : '';
 }
+let filters = {},
+  searchKey = '',
+  hits = null,
+  searchTimer;
+const checkedSkills = new Set();
+function installedFilter(field, label, rows) {
+  const entries = [...new Set(rows.flatMap((s) => s[field + 's'] || []))].sort();
+  return `<label>${label} <select data-filter="${field}"><option value="">All</option>${entries.map((name) => `<option ${filters[field] === name ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>`;
+}
 function installedWorkspace() {
+  const params = { ...filters, text: query };
+  const key = JSON.stringify(params);
+  if (searchKey !== key) {
+    searchKey = key;
+    hits = null;
+    clearTimeout(searchTimer);
+    if (Object.values(params).some(Boolean)) {
+      searchTimer = setTimeout(async () => {
+        try {
+          const result = await maintApi('search', { query: params });
+          if (searchKey !== key) return;
+          hits = new Set(result.results.map((row) => row.id));
+          if (view === 'manage' && manageTab === 'installed') refreshView(renderManage);
+          if (result.partial) toast('Search reached a scan limit.');
+        } catch (err) {
+          toast(err.message);
+        }
+      }, 140);
+    }
+  }
   const all = manageData.installed.filter(
     (s) =>
       scopeMatches(s) &&
@@ -87,14 +114,24 @@ function installedWorkspace() {
   const rows = all.filter(
     (s) =>
       (librarySource === 'all' || sourceLabel(s) === librarySource) &&
-      query
-        .toLowerCase()
-        .trim()
-        .split(/\s+/)
-        .every((t) => [s.name, s.description, sourceLabel(s)].join(' ').toLowerCase().includes(t)),
+      (!filters.tag || s.tags?.includes(filters.tag)) &&
+      (!filters.collection || s.collections?.includes(filters.collection)) &&
+      (hits
+        ? hits.has(s.id)
+        : query
+            .toLowerCase()
+            .trim()
+            .split(/\s+/)
+            .every((t) =>
+              [s.name, s.description, sourceLabel(s)].join(' ').toLowerCase().includes(t),
+            )),
   );
   const sources = [...new Set(manageData.installed.filter(scopeMatches).map(sourceLabel))].sort();
-  return `<div class="library-toolbar"><button class="button" id="check-skill-updates">Check for skill updates</button><span>${rows.length === all.length ? all.length : rows.length + ' of ' + all.length} installed</span><label class="visually-hidden" for="library-source">Filter by source</label><select id="library-source"><option value="all">All sources</option>${sources.map((s) => `<option ${librarySource === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div><div class="library-list">${rows.map((s) => `<article class="library-row"><span class="skill-document">${documentIcon}</span><button class="library-name" data-library-detail="${esc(s.id)}">${esc(displaySkillName(s.name))}${updateLabel(s)}${s.error ? '<small class="form-error">Needs attention</small>' : ''}${s.duplicates?.length ? '<small>Multiple copies</small>' : ''}</button><p>${esc(shortDescription(s.description))}</p><span class="library-origin">${esc(sourceLabel(s))}</span><span class="library-provider">${(s.harnesses || []).map(harnessLabel).join(' · ')}</span><details class="action-menu row-menu"><summary aria-label="Actions for ${esc(s.name)}">•••</summary><div class="action-popover"><button data-library-detail="${esc(s.id)}">Skill details</button>${s.readOnly ? '' : `<button data-remove="${esc(s.id)}">Remove and archive</button>`}</div></details></article>`).join('') || `<div class="library-empty"><h2>${all.length ? 'No matching skills' : 'Your library starts here'}</h2><p>${all.length ? 'Try another search or source.' : 'Explore the collections, or find skills that fit your recent work.'}</p><button class="button" data-manage-tab="discover">Explore collections</button></div>`}</div><div class="library-history-link"><button class="text-link" id="installation-history">Installation history & usefulness</button></div><button class="library-removed" id="show-removed">Removed skills${manageData.archived.length ? ' · ' + manageData.archived.length : ''} <span aria-hidden="true">›</span></button><div class="library-suggestion"><span>Find skills for the way you work</span><button class="text-link" data-manage-tab="for-you">Get recommendations <span aria-hidden="true">→</span></button></div>`;
+  return `<div class="library-toolbar"><button class="button" id="check-skill-updates">Check for skill updates</button><span>${rows.length === all.length ? all.length : rows.length + ' of ' + all.length} installed</span><label class="visually-hidden" for="library-source">Filter by source</label><select id="library-source"><option value="all">All sources</option>${sources.map((s) => `<option ${librarySource === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div><div class="library-toolbar">${installedFilter('tag', 'Tag', all)}${installedFilter('collection', 'Collection', all)}
+<button class="text-link" id="advanced-filters">Advanced &amp; saved searches</button><button class="text-link" id="clear-installed">Clear filters</button>
+<button class="text-link" data-maint-page="collections">Manage collections</button></div>
+<div class="manage-actions" id="batch-tools" ${rows.some((s) => checkedSkills.has(s.id)) ? '' : 'hidden'}><button class="button" data-maint-batch="favorite">Favorite selected</button><button class="button" data-maint-batch="export">Export selected</button><button class="button" data-maint-batch="archive">Review archive</button></div>
+<div class="library-list" id="maint-results">${rows.map((s) => `<article class="library-row"><input type="checkbox" aria-label="Select ${esc(s.name)}" data-installed-select="${esc(s.id)}" ${checkedSkills.has(s.id) ? 'checked' : ''}><button class="library-name" data-library-detail="${esc(s.id)}">${esc(displaySkillName(s.name))}${updateLabel(s)}${s.error ? '<small class="form-error">Needs attention</small>' : ''}${s.duplicates?.length ? '<small>Multiple copies</small>' : ''}</button><p>${esc(shortDescription(s.description))}${s.tags?.length ? `<br><small>${esc(s.tags.join(' · '))}</small>` : ''}</p><span class="library-origin">${esc(sourceLabel(s))}</span><span class="library-provider">${(s.harnesses || []).map(harnessLabel).join(' · ')}</span><details class="action-menu row-menu"><summary aria-label="Actions for ${esc(s.name)}">•••</summary><div class="action-popover"><button data-library-detail="${esc(s.id)}">Skill details</button><button data-maint-notes="${esc(s.id)}">Notes and tags</button><button data-maint-quality="${esc(s.id)}">Check quality</button><button data-maint-provenance="${esc(s.id)}">Origin and updates</button>${s.readOnly ? '' : `<button data-remove="${esc(s.id)}">Remove and archive</button>`}</div></details></article>`).join('') || `<div class="library-empty"><h2>${all.length ? 'No matching skills' : 'Your library starts here'}</h2><p>${all.length ? 'Try another search or source.' : 'Explore the collections, or find skills that fit your recent work.'}</p><button class="button" data-manage-tab="discover">Explore collections</button></div>`}</div><div class="library-history-link"><button class="text-link" id="installation-history">Installation history & usefulness</button></div><button class="library-removed" id="show-removed">Removed skills${manageData.archived.length ? ' · ' + manageData.archived.length : ''} <span aria-hidden="true">›</span></button><div class="library-suggestion"><span>Find skills for the way you work</span><button class="text-link" data-manage-tab="for-you">Get recommendations <span aria-hidden="true">→</span></button></div>`;
 }
 function installedForTarget(name) {
   return manageData.installed.some(
@@ -262,6 +299,10 @@ function openSkillDetails(id) {
 }
 async function selectManageTab(tab) {
   manageTab = tab;
+  $('#search').placeholder =
+    tab === 'installed'
+      ? 'Search skills, instructions, notes and tags'
+      : 'Find a skill or describe the job…';
   activeCollection = null;
   renderManage();
   if (tab === 'discover' && !collectionData) await loadCollections();
@@ -276,6 +317,13 @@ document.addEventListener('click', async (e) => {
   try {
     if (b.dataset.manageTab) {
       await selectManageTab(b.dataset.manageTab);
+    }
+    if (b.id === 'clear-installed') {
+      filters = {};
+      query = $('#search').value = '';
+      librarySource = 'all';
+      checkedSkills.clear();
+      renderManage();
     }
     if (b.id === 'check-skill-updates') await startJob('workbench', { op: 'updates-status' });
     if (b.dataset.originReview) await maintProvenance(b.dataset.originReview);
@@ -453,6 +501,15 @@ document.addEventListener('click', async (e) => {
 });
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.dataset.installedSelect) {
+    if (el.checked) checkedSkills.add(el.dataset.installedSelect);
+    else checkedSkills.delete(el.dataset.installedSelect);
+    $('#batch-tools').hidden = !document.querySelector('[data-installed-select]:checked');
+  }
+  if (el.dataset.filter) {
+    filters[el.dataset.filter] = el.value;
+    renderManage();
+  }
   if (el.id === 'library-source') {
     librarySource = el.value;
     renderManage();

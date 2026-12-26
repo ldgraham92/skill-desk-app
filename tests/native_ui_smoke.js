@@ -19,9 +19,9 @@
   await click('#maint-draft-tools');await click('#maint-add-file');fill('#maint-file-path','notes.md');fill('#maint-file-content','# Notes\nNative supporting file.');await click('#maint-file-save');await wait(()=>q('#install-draft'),'supporting file preview');
   assert(q('#dialog-body').textContent.includes('notes.md'),'Native supporting file edit');
   await click('#install-draft');await wait(()=>q('[data-first-step]'),'installed');await click('#close-dialog');
-  await click('#add-skills-menu summary');await click('#maintenance');await click('[data-maint-page="search"]');await wait(()=>q('#maint-query'),'search form');fill('#maint-query','native-review');await click('#maint-search');await wait(()=>q('[data-maint-notes]'),'search result');
-  assert(q('#maint-results').textContent.includes('native-review'),'Native full instruction search');
-  await click('[data-maint-notes]');fill('#maint-notes','Synthetic native notes');fill('#maint-tags','native');await click('#maint-save-notes');await wait(()=>q('[data-maint-page="search"]'),'saved notes');
+  await click('[data-manage-tab="installed"]');fill('#search','Keep this instruction');await wait(()=>q('[data-maint-notes]'),'search result');
+  assert(q('#maint-results').textContent.includes('Native review'),'Native full instruction search');
+  await click('.row-menu summary');await click('[data-maint-notes]');await wait(()=>q('#maint-notes'),'notes editor');fill('#maint-notes','Synthetic native notes');fill('#maint-tags','native');await click('#maint-save-notes');await wait(()=>q('[data-filter="tag"]').textContent.includes('native'),'saved notes');
   assert(document.documentElement.scrollWidth<=innerWidth+1,'No horizontal overflow');
   assert(errors.length===0,'No native JavaScript errors');
  }catch(error){errors.push(String(error));}
