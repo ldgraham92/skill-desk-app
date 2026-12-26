@@ -32,7 +32,7 @@ OpenCode and Cursor authoring runs receive the skill brief and authoring guidanc
 
 Cursor's SDK requires an API key, so this integration uses the signed-in CLI instead. No SDK runtime or direct API provider is bundled. Automatic Cursor history scanning is not implemented. The existing OpenCode history reader is retained, but it is not exposed as a recommendation integration.
 
-Cursor supports explicit-only skill metadata. OpenCode does not recognize that metadata; configure its skill permissions in OpenCode instead. Supporting files are preserved on import, but agent-specific tool instructions may still need editing.
+Cursor supports explicit-only skill metadata. [OpenCode V2](https://github.com/anomalyco/opencode/blob/dev/services/site/src/docs/content/skills.mdx) accepts `metadata.opencode/autoinvoke: false` to hide a skill from the automatic list. This field takes precedence over `disable-model-invocation`. Skill-Desk verifies V2 before creating explicit-only instructions or adapting a copied preview. Older versions require manual permission configuration. Supporting files are preserved on import, but agent-specific tool instructions may still need editing.
 
 Publisher signing and macOS notarization remain deferred. Existing updater signatures continue to work independently.
 

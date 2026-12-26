@@ -1,6 +1,6 @@
 # Library maintenance
 
-Version 0.4 adds **Manage skills > Add skills > Maintain library**.
+Use **Manage skills → Installed** for organization and **Maintenance** for backup, storage and recovery.
 
 ## Updates and provenance
 
@@ -28,7 +28,7 @@ Duplicate checks compare filenames and bytes. Similarity suggestions use names a
 
 Quality checks cover metadata, invocation-policy disagreements, local references, known agent fields, platform-specific paths and commands, encoding, generated files, large files, and portable filenames. Invalid skill metadata or entrypoint references block installation. Portability findings can block portable export. Other findings are advisory. Export a skill or collection report, then rerun checks after editing to see resolved findings.
 
-The documented field checks were reviewed against [Claude Code](https://code.claude.com/docs/en/skills), [Codex](https://developers.openai.com/codex/skills), [Cursor](https://cursor.com/docs/skills), and [OpenCode V2](https://opencode.ai/v2/docs/skills). They are conservative guidance rather than runtime certification. OpenCode V2 uses `metadata.opencode/autoinvoke`; the existing authoring checkbox is not yet an OpenCode metadata editor.
+The documented field checks were reviewed against [Claude Code](https://code.claude.com/docs/en/skills), [Codex](https://developers.openai.com/codex/skills), [Cursor](https://cursor.com/docs/skills), and [OpenCode V2](https://opencode.ai/v2/docs/skills). They are conservative guidance rather than runtime certification. OpenCode V2 uses `metadata.opencode/autoinvoke`; the explicit-only checkbox writes this field for verified V2 installations.
 
 ## Backup and recovery
 

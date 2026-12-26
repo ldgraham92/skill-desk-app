@@ -188,6 +188,39 @@ const [url,fixture,out]=process.argv.slice(2);
   await page.locator('[data-manage-tab="for-you"]').first().click();await page.locator('#usage-provider').selectOption('codex');await page.locator('#preview-usage').click();await page.locator('#maint-save-sample').click();await page.locator('#maintenance').click();await page.locator('[data-maint-page="history"]').click();await page.locator('#maint-save-exclusions').waitFor();assert.equal(await page.locator('[data-sample-open]').count(),1);await page.locator('#maint-exclude-projects').fill(fixture+'/other');await page.locator('#maint-save-exclusions').click();await page.locator('[data-maint-page="history"]').waitFor();await close();await page.locator('#preview-usage').click();await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===1);assert.match(await page.locator('.history-coverage').innerText(),/excluded by your settings/);await page.locator('#maintenance').click();await page.locator('[data-maint-page="history"]').click();await page.locator('[data-sample-open]').click();await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===2);assert.equal(await page.locator('[data-usage-text]').count(),2);
  });
  await checked('Maintenance keyboard return focus',async()=>{await page.locator('#maintenance').click();await page.waitForFunction(()=>document.querySelector('dialog.skill-dialog')?.open&&document.querySelector('#dialog-title')?.textContent==='Maintain library');assert.equal(await page.locator('#dialog-title').evaluate(e=>document.activeElement===e),true);await page.keyboard.press('Escape');await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.activeElement===document.querySelector('#maintenance'));assert.equal(await page.locator('#maintenance').evaluate(e=>document.activeElement===e),true);});
+ await checked('OpenCode V2 explicit-only preview',async()=>{
+  await page.locator('[data-manage-tab=installed]').first().click();await addMenu('#create-skill');
+  await page.locator('#skill-target').selectOption('opencode');await page.locator('#skill-brief').fill('Generate a synthetic skill');
+  await page.locator('#explicit-skill').check();await page.locator('#create-form button[type=submit]').press('Enter');
+  await page.locator('#discard-draft').waitFor();assert.match(await page.locator('#dialog-body').innerText(),/opencode\/autoinvoke: false/);
+  await page.locator('#discard-draft').click();
+ });
+ await checked('Explicit usage keeps prompt content out of the report',async()=>{
+  await page.locator('[data-manage-tab=installed]').first().click();
+  fs.writeFileSync(fixture+'/.codex/history.jsonl',JSON.stringify({text:'$diagnosing-bugs PRIVATE',ts:Date.now()}));
+  await page.locator('#local-use').press('Enter');await page.locator('#scan-invocations').press('Enter');
+  await page.locator('#invocation-counts').filter({hasText:'diagnosing-bugs'}).waitFor();
+  assert.doesNotMatch(await page.locator('#dialog-body').innerText(),/PRIVATE/);await close();
+ });
+ await checked('Estimate installed context locally and open copy actions',async()=>{
+  await page.locator('[data-manage-tab=installed]').first().click();
+  await page.locator('#context-report').press('Enter');await page.locator('#context-agent').selectOption('codex');
+  assert.match(await page.locator('#context-sizes').innerText(),/estimated tokens/);
+  await page.locator('#context-sizes [data-library-detail]').first().press('Enter');
+  await page.locator('dialog [data-remove]').waitFor();await close();
+ });
+ await checked('Review all files before syncing copies',async()=>{
+  await page.locator('[data-manage-tab=installed]').first().click();
+  for(const path of ['/skills/echo-test','/.claude/skills/echo-test']){
+    fs.mkdirSync(fixture+path,{recursive:true});fs.writeFileSync(fixture+path+'/SKILL.md','---\nname: echo-test\ndescription: Test\n---\nEcho');
+  }
+  const note=fixture+'/.claude/skills/echo-test/note.md';fs.writeFileSync(note,'Local');
+  await page.locator('.library-name[data-library-detail="echo-test"]').filter({hasText:'Copies differ'}).press('Enter');
+  await page.locator('[data-sync]').click();await page.locator('[data-sync-target]').check();await page.locator('#sync-review').press('Enter');
+  await page.getByText('Remove note.md').waitFor();assert.ok(fs.existsSync(note));
+  await page.locator('[data-accept-sync]').check();await page.locator('#sync-apply').press('Enter');await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});
+  assert.equal(fs.existsSync(note),false);
+ });
  await checked('Reconnect preserves library navigation and does not replay jobs',async()=>{
   const requests=[];const collect=r=>{if(r.method()==='POST')requests.push(r.url());};
   await page.locator('[data-view=all]').click();await page.locator('#search').fill('diagnosing-bugs');

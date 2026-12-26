@@ -159,6 +159,9 @@ def scan(root, only=None):
                 notes.append('Could not interpret agents/openai.yaml')
                 disabled = False
             explicit = meta.get('disable-model-invocation') is True or disabled
+            custom = meta.get('metadata')
+            if native_agent(root)=='opencode' and isinstance(custom,dict):
+                explicit = custom.get('opencode/autoinvoke',not meta.get('disable-model-invocation')) is False
             payload = json.dumps(docs, ensure_ascii=False)
             if omitted:
                 payload += json.dumps(omitted)
@@ -257,7 +260,7 @@ class Catalog:
                 key = s['folder'] + ':' + s['digest']
                 try: guidance = validate(cache[key]) if key in cache else None
                 except (ValueError, TypeError): guidance = None
-                row = dict(id=s['id'], name=s['name'], harnesses=s['harnesses'], installedHarnesses=sorted(availability[s['name']]), library=s['library'], managed=s['managed'], title=s['name'], category='Understand', summary=s['summary'],
+                row = dict(id=s['id'], name=s['name'], harnesses=s['harnesses'], installedHarnesses=sorted(availability[s['name']]), library=s['library'], managed=s['managed'], description=s['summary'], title=s['name'], category='Understand', summary=s['summary'],
                            when=[], notice=[], authored=bool(guidance), steps=[], limits=[], related=[],
                            prompt='$' + s['name'] + ' ', output='', keywords='', source='Global skill',
                            adaptation='Read from ' + s['folder'], sourceUrl='/instructions/' + s['id'],
@@ -404,10 +407,12 @@ def serve(catalog, port, generate, manager=None):
                         if not row['managed']:
                             record = manager.registry.get(str(Path(catalog.files[row['id']]).parent), {})
                             folder = Path(catalog.files[row['id']]).parent
-                            listing['installed'].append(dict(id=row['id'], name=row['name'], description=row['summary'], kind=record.get('kind', 'Existing'), source=record.get('source', row['library']), harnesses=row['harnesses'], project=projects.scope(row['library']),location=str(folder), error=row.get('error',''), fingerprint=fingerprint(folder), linked=folder.is_symlink(), defaultLibrary=False))
+                            listing['installed'].append(dict(id=row['id'], name=row['name'], description=row['description'], kind=record.get('kind', 'Existing'), source=record.get('source', row['library']), harnesses=row['harnesses'], project=projects.scope(row['library']),location=str(folder), error=row.get('error',''), fingerprint=fingerprint(folder), linked=folder.is_symlink(), defaultLibrary=False))
                 for item in listing['installed']:
                     extra = workbench.library.data['skills'].get(item['location'], {})
                     item.update(tags=extra.get('tags',[]), collections=extra.get('collections',[]))
+                    item['diverged'] = any(other['name'] == item['name'] and other['fingerprint'] != item['fingerprint']
+                                           for other in listing['installed'])
                     item['duplicates']=[dict(location=other.get('location',''),agents=other.get('harnesses',[]),project=other.get('project')) for other in listing['installed'] if other['id']!=item['id'] and other['name'].casefold()==item['name'].casefold() and set(other.get('harnesses',[]))&set(item.get('harnesses',[]))]
                 data, mime = json.dumps(listing).encode(), 'application/json'
             elif path == '/api/usage-sources':

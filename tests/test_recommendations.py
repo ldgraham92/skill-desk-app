@@ -28,6 +28,14 @@ class UsageTests(unittest.TestCase):
     def jsonl(self,path,rows):
         path.parent.mkdir(parents=True,exist_ok=True);path.write_text('\n'.join(json.dumps(r) for r in rows)+'\n',encoding='utf-8')
 
+    def test_counts_only_explicit_commands_without_excerpts(self):
+        self.jsonl(self.roots['codex']/'history.jsonl',[dict(ts=self.now,text='$run'),dict(ts=self.now-12,text='please $run PRIVATE'),dict(ts=self.now,text='run')])
+        self.jsonl(self.roots['claude']/'history.jsonl',[dict(timestamp=self.now,display='/run PRIVATE')])
+        report=scan(['codex','claude'],90,self.roots,self.now,invocation_names={'codex':{'run'},'claude':{'run'}})
+        self.assertEqual([r['count'] for r in report['counts']],[2,1])
+        self.assertNotIn('PRIVATE',json.dumps(report))
+        self.assertNotIn('excerpts',report)
+
     def test_coverage_distinguishes_missing_corrupt_and_delegated_sessions(self):
         empty=scan(['codex'],30,self.roots,self.now)
         self.assertEqual(empty['coverage']['codex']['status'],'missing')
