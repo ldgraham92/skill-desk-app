@@ -9,9 +9,10 @@ pub struct Updates {
     update: Mutex<Option<Update>>,
     working: AtomicBool,
     opening: AtomicBool,
+    reviewing: AtomicBool,
 }
 impl Default for Updates {
-    fn default() -> Self { Self { connection: Mutex::new((String::new(), String::new())), status: Mutex::new(json!({"phase":"idle"})), update: Mutex::new(None), working: AtomicBool::new(false), opening: AtomicBool::new(false) } }
+    fn default() -> Self { Self { connection: Mutex::new((String::new(), String::new())), status: Mutex::new(json!({"phase":"idle"})), update: Mutex::new(None), working: AtomicBool::new(false), opening: AtomicBool::new(false), reviewing: AtomicBool::new(false) } }
 }
 fn guard(window: &tauri::WebviewWindow) -> Result<(), String> {
     let url=window.url().map_err(|e|e.to_string())?;
@@ -107,6 +108,33 @@ pub async fn update_install(window:tauri::WebviewWindow,app:tauri::AppHandle)->R
     app.state::<Updates>().working.store(false,Ordering::SeqCst);
     result
 }
+pub async fn review_exit(app: &tauri::AppHandle, updating: bool) -> Result<bool, String> {
+    let state = app.state::<Updates>();
+    if state.reviewing.swap(true, Ordering::SeqCst) { return Ok(false); }
+    let result = prompt_exit(app, updating).await;
+    state.reviewing.store(false, Ordering::SeqCst);
+    result
+}
+
+async fn prompt_exit(app: &tauri::AppHandle, updating: bool) -> Result<bool, String> {
+    let review = service(app, "exit-review").await?;
+    if review["drafts"] == 0 && review["running"] == false {
+        // Completed and saved previews no longer block the update gate.
+        if updating { service(app, "exit-finish").await?; }
+        return Ok(true);
+    }
+    crate::show(app);
+    let window = app.get_webview_window("main").ok_or("Main window unavailable")?;
+    window.eval(format!("window.reviewExit({review},{updating})")).map_err(|e|e.to_string())?;
+    loop {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        let response = service(app,"exit-poll").await?;
+        if let Some(choice) = response["decision"].as_str() {
+            return Ok(choice == "continue");
+        }
+    }
+}
+
 async fn install(app:&tauri::AppHandle)->Result<(),String> {
     if app.state::<Updates>().update.lock().unwrap().is_none() {check(app).await?;}
     let update=app.state::<Updates>().update.lock().unwrap().clone().ok_or("No update is available.")?;
@@ -115,6 +143,10 @@ async fn install(app:&tauri::AppHandle)->Result<(),String> {
     let mut last=std::time::Instant::now();
     let bytes=update.download(|n,total| {received+=n as u64;if last.elapsed()>Duration::from_millis(150) {status(app,json!({"phase":"downloading","downloaded":received,"total":total}));last=std::time::Instant::now();}},||{}).await.map_err(|e|e.to_string())?;
     // The plugin verifies the signature before returning download bytes.
+    if !review_exit(app, true).await? {
+        status(app,json!({"phase":"available","version":update.version,"notes":update.body}));
+        return Ok(());
+    }
     loop {
         let response=service(app,"update-prepare").await?;
         if response["ready"]==true {break;}
