@@ -395,6 +395,24 @@ const [url,fixture,out]=process.argv.slice(2);
   assert.match(await page.locator('#dialog-body').innerText(),/Repaired locally/);await close();
   assert.equal(fs.readFileSync(outside,'utf8'),text);
  });
+ await checked('Narrow history controls keep scope and timeframe readable',async()=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('[data-manage-tab="for-you"]').first().press('Enter');
+  await page.locator('#usage-days').selectOption('7');
+  await page.locator('#usage-scope').selectOption('all');
+  await page.locator('#preview-usage').press('Enter');
+  await page.locator('.history-coverage').waitFor();
+  const controls=page.locator('.usage-controls');
+  await controls.screenshot({path:out+'/scope-mobile.png'});
+  const boxes=await controls.locator('select,button').evaluateAll(els=>els.map(e=>e.getBoundingClientRect().toJSON()));
+  assert.equal(boxes.length,4);
+  for(const [i,a] of boxes.entries())for(const b of boxes.slice(i+1)){
+   assert.ok(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top,JSON.stringify([a,b]));
+  }
+  assert.equal(await page.locator('#usage-days').inputValue(),'7');
+  assert.equal(await page.locator('#usage-scope').inputValue(),'all');
+  await page.locator('#discard-usage').press('Enter');
+ });
  await checked('No runtime or console errors',async()=>assert.deepEqual(errors,[]));
  }catch(error){fs.writeFileSync(out+'/failure.txt',await page.locator('body').innerText());await page.screenshot({animations:'disabled',path:out+'/failure.png'});throw error;}finally{fs.writeFileSync(out+'/checks.json',JSON.stringify({url,checks,errors},null,2));await browser.close();}
  console.log(JSON.stringify(checks));
