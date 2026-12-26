@@ -169,7 +169,7 @@ def scan(root):
 
 
 def generate_json(prompt, schema_data):
-    return UPDATE_GATE.author(AUTHOR, prompt, schema_data)
+    return UPDATE_GATE.author(AUTHOR, prompt, schema_data, background=True)
 
 
 def author(skill):

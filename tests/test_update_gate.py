@@ -49,3 +49,30 @@ class FeedMigrationTests(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 publish_feed({'version': '0.4.1', 'platforms': {}})
         self.assertEqual(api.call_count, 2)
+
+class AuthorPriorityTests(unittest.TestCase):
+    def test_foreground_does_not_queue_behind_background(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from skilldesk.job_control import cancellation, Cancelled
+        gate = UpdateGate()
+        manager = SimpleNamespace(lock=threading.RLock(), busy=False, drafts={})
+        started, release = threading.Event(), threading.Event()
+
+        def slow():
+            started.set()
+            release.wait(2)
+
+        with ThreadPoolExecutor() as pool:
+            slow_job = pool.submit(gate.author, slow, background=True)
+            try:
+                self.assertTrue(started.wait(1))
+                self.assertEqual(pool.submit(gate.author, lambda: 'ready').result(.5), 'ready')
+                self.assertFalse(gate.prepare(manager)['ready'])
+                stop = threading.Event()
+                stop.set()
+                with cancellation(stop), self.assertRaises(Cancelled):
+                    gate.author(lambda: self.fail('cancelled call ran'))
+            finally:
+                release.set()
+            slow_job.result()
+        self.assertTrue(gate.prepare(manager)['ready'])
