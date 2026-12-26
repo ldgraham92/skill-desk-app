@@ -12,7 +12,7 @@ import re
 import shutil
 import secrets
 from .nearby import Nearby
-from .management import Manager, fingerprint, metadata
+from .management import Manager, fingerprint, metadata, skill_document
 from .durable_state import atomic_json
 from .descriptions import Descriptions
 from .exit_review import ExitReview
@@ -782,7 +782,7 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
             elif path.startswith('/instructions/'):
                 with catalog.lock: file = catalog.files.get(path[len('/instructions/'):])
                 if not file: self.send_error(404); return
-                try: data = Path(file).read_bytes()
+                try: data = skill_document(Path(file).parent).read_bytes()
                 except OSError: self.send_error(404); return
                 mime = 'text/plain; charset=utf-8'
             elif path == '/favicon.ico':

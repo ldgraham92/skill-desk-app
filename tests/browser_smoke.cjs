@@ -370,6 +370,21 @@ const [url,fixture,out]=process.argv.slice(2);
   await row.waitFor();
   assert.ok(fs.existsSync(fixture+'/.codex/skills/diagnosing-bugs/SKILL.md'));
  });
+ await checked('Outside instructions stay private and repairing a link restores the skill',async()=>{
+  await page.locator('[data-manage-tab="installed"]').first().press('Enter');
+  const folder=fixture+'/skills/link-review',file=folder+'/SKILL.md',outside=fixture+'/private.md';
+  const text='---\nname: link-review\ndescription: PRIVATE_MARKER\n---\nExample.';
+  fs.mkdirSync(folder);fs.writeFileSync(outside,text);fs.symlinkSync(outside,file);
+  await page.locator('.sidebar footer').filter({hasText:/link-review.*outside/}).waitFor({state:'attached'});
+  const row=page.locator('.library-row').filter({hasText:'Link review'});
+  await row.waitFor();
+  assert.doesNotMatch(await row.innerText(),/PRIVATE_MARKER/);
+  fs.unlinkSync(file);fs.writeFileSync(file,text.replace('PRIVATE_MARKER','Repaired locally'));
+  await row.filter({hasText:'Repaired locally'}).waitFor();
+  await row.locator('.library-name').press('Enter');
+  assert.match(await page.locator('#dialog-body').innerText(),/Repaired locally/);await close();
+  assert.equal(fs.readFileSync(outside,'utf8'),text);
+ });
  await checked('No runtime or console errors',async()=>assert.deepEqual(errors,[]));
  }catch(error){fs.writeFileSync(out+'/failure.txt',await page.locator('body').innerText());await page.screenshot({animations:'disabled',path:out+'/failure.png'});throw error;}finally{fs.writeFileSync(out+'/checks.json',JSON.stringify({url,checks,errors},null,2));await browser.close();}
  console.log(JSON.stringify(checks));

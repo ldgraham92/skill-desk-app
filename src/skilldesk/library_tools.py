@@ -47,6 +47,7 @@ class LibraryTools:
         self.store.save(self.data);return self.data['searches']
 
     def search(self,entries,query,registry):
+        from .management import skill_document
         words=str(query.get('text','')).casefold().split();rows=[];read=0
         for entry in entries[:2000]:
             checkpoint();folder=Path(entry['folder']);origin=registry.get(str(folder),{})
@@ -59,7 +60,7 @@ class LibraryTools:
             if query.get('collection') and query['collection'] not in extra.get('collections',[]):continue
             if query.get('favorite') and not extra.get('favorite'):continue
             try:
-                path=folder/'SKILL.md';size=path.stat().st_size
+                path=skill_document(folder);size=path.stat().st_size
                 if size>200000 or read+size>32_000_000:continue
                 text=path.read_text(encoding='utf-8');read+=size
                 if query.get('modifiedAfter') and path.stat().st_mtime<float(query['modifiedAfter']):continue

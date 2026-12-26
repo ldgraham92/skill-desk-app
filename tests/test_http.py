@@ -337,3 +337,29 @@ class HttpTests(HttpFixture):
         self.post('nearby-preview')
         self.post('nearby-stop')
         peer.probe.assert_called_once_with('127.0.0.1')
+
+    def test_linked_instructions_cannot_disclose_outside_files(self):
+        folder = self.root/'writing-for-agents'
+        folder.mkdir()
+        file = folder/'SKILL.md'
+        file.write_text(self.text, encoding='utf-8')
+        self.catalog.refresh(False)
+        self.assertEqual(self.request('/instructions/writing-for-agents')[0], 200)
+        private = self.home/'private.md'
+        private.write_text(self.text.replace('Verify', 'PRIVATE_MARKER'), encoding='utf-8')
+        file.unlink()
+        file.symlink_to(private)
+        with self.subTest('stale instruction link'):
+            self.assertEqual(self.request('/instructions/writing-for-agents')[0], 404)
+        with self.subTest('installed list'):
+            self.assertNotIn(b'PRIVATE_MARKER', self.request('/api/manage')[1])
+        file.unlink()
+        file.write_text(self.text, encoding='utf-8')
+        references = folder/'references'
+        references.mkdir()
+        (references/'skill-mechanics.md').symlink_to(private)
+        app.AUTHOR.label = 'Fixture'
+        app.AUTHOR.return_value = {'skill_md':self.text}
+        self.job('create', brief='Write a test skill')
+        self.assertNotIn('PRIVATE_MARKER', app.AUTHOR.call_args.args[0])
+        self.assertIn(self.text, app.AUTHOR.call_args.args[0])
