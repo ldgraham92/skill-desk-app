@@ -7,7 +7,7 @@ from .providers import executable
 
 
 def diagnostic_report(catalog,manager,projects,provider):
-    with catalog.lock,manager.lock:
+    with manager.lock,catalog.lock:
         snapshot=catalog.snapshot()
         project_rows=projects.listing()
         return dict(version=VERSION,platform=platform.system(),python=platform.python_version(),generatedAt=int(time.time()),
