@@ -363,6 +363,8 @@ const [url,fixture,out]=process.argv.slice(2);
   await row.press('Enter');
   await page.locator('dialog [data-remove]').press('Enter');
   await page.locator('#confirm-remove').press('Enter');
+  await row.waitFor({state:'detached'});
+  assert.ok(!fs.existsSync(fixture+'/.codex/skills/diagnosing-bugs/SKILL.md'));
   await page.locator('#show-removed').filter({hasText:/·/}).press('Enter');
   await page.locator('.archive-row').filter({hasText:/Diagnosing bugs/i}).locator('[data-restore]').press('Enter');
   await row.waitFor();
