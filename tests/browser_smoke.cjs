@@ -403,6 +403,15 @@ const [url,fixture,out]=process.argv.slice(2);
   assert.equal(await page.locator('#usage-scope').inputValue(),'all');
   await page.locator('#discard-usage').press('Enter');
  });
+ await checked('What’s new opens the advertised backup and recovery tools',async()=>{
+  await page.locator('#whats-new').press('Enter');
+  const item=page.locator('.release-items article').filter({hasText:'Maintain and recover'});
+  assert.doesNotMatch(await item.innerText(),/Maintain library in Add skills/);
+  await item.locator('button').press('Enter');
+  await page.locator('[data-maint-page="recovery"]').waitFor();
+  await page.locator('[data-maint-page="backup"]').press('Enter');
+  await page.locator('#maint-backup-file').waitFor();await close();
+ });
  await checked('No runtime or console errors',async()=>assert.deepEqual(errors,[]));
  }catch(error){fs.writeFileSync(out+'/failure.txt',await page.locator('body').innerText());await page.screenshot({animations:'disabled',path:out+'/failure.png'});throw error;}finally{fs.writeFileSync(out+'/checks.json',JSON.stringify({url,checks,errors},null,2));await browser.close();}
  console.log(JSON.stringify(checks));

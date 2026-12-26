@@ -247,6 +247,7 @@ document.addEventListener('click', async (e) => {
               ? 'for-you'
               : 'installed',
         );
+        if (action === 'maintenance') await maintenanceHome();
       }
     }
   } catch (error) {
