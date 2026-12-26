@@ -91,3 +91,39 @@ class HttpTests(unittest.TestCase):
         conn.send(body[2:])
         self.assertEqual(conn.getresponse().status, 400)
         self.assertFalse((self.manager.state/'preferences.json').exists())
+
+    def post(self, endpoint, **data):
+        status, body = self.request('/api/'+endpoint, data)
+        self.assertEqual(status, 200, body)
+        return json.loads(body)
+
+    def test_agent_and_project_archive(self):
+        project = self.home/'repo'
+        (project/'.git').mkdir(parents=True)
+        self.post('project-add', path=str(project), name='Test')
+        agent = self.home/'.claude/skills'
+        self.catalog.roots.append(agent)
+        linked = project/'.cursor/skills'
+        target = self.home/'real'
+        for folder in (self.root/'example', agent/'example', target):
+            folder.mkdir(parents=True)
+            (folder/'SKILL.md').write_bytes(b'---\nname: example\ndescription: Test\n---\nHello')
+        linked.mkdir(parents=True)
+        (linked/'example').symlink_to(target, target_is_directory=True)
+        self.catalog.refresh(False)
+        def listing():
+            return json.loads(self.request('/api/manage')[1])
+        items = {Path(x['location']).parent:x for x in listing()['installed']}
+        for root in (agent, linked):
+            item = items[root]
+            self.assertFalse(item.get('readOnly'))
+            if root == agent:
+                self.post('archive', id=item['id'], root=str(self.root), fingerprint=item['fingerprint'])
+            else:
+                result = self.post('workbench', op='batch', ids=[item['id']], action='archive',
+                                   fingerprints={item['id']:item['fingerprint']})
+                self.assertEqual(result['results'][0]['status'], 'done', result)
+            self.assertFalse((root/'example').exists())
+            self.assertTrue((self.root/'example').exists() and target.exists())
+            self.post('restore', token=listing()['archived'][0]['token'])
+            self.assertEqual((root/'example').is_symlink(), root == linked)

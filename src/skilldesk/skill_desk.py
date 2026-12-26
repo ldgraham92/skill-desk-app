@@ -12,7 +12,7 @@ import re
 import shutil
 import secrets
 from .nearby import Nearby
-from .management import Manager
+from .management import Manager, fingerprint
 from .skill_packages import export_package, import_package
 from . import bundled_collections
 from .recommendations import Recommendations
@@ -379,7 +379,8 @@ def serve(catalog, port, generate, manager=None):
                     for row in catalog.snapshot()['skills']:
                         if not row['managed']:
                             record = manager.registry.get(str(Path(catalog.files[row['id']]).parent), {})
-                            listing['installed'].append(dict(id=row['id'], name=row['name'], description=row['summary'], kind=record.get('kind', 'Existing'), source=record.get('source', row['library']), harnesses=row['harnesses'], project=projects.scope(row['library']),location=str(Path(catalog.files[row['id']]).parent), readOnly=True))
+                            folder = Path(catalog.files[row['id']]).parent
+                            listing['installed'].append(dict(id=row['id'], name=row['name'], description=row['summary'], kind=record.get('kind', 'Existing'), source=record.get('source', row['library']), harnesses=row['harnesses'], project=projects.scope(row['library']),location=str(folder), fingerprint=fingerprint(folder), linked=folder.is_symlink(), defaultLibrary=False))
                 for item in listing['installed']:
                     item['duplicates']=[dict(location=other.get('location',''),agents=other.get('harnesses',[]),project=other.get('project')) for other in listing['installed'] if other['id']!=item['id'] and other['name'].casefold()==item['name'].casefold() and set(other.get('harnesses',[]))&set(item.get('harnesses',[]))]
                 data, mime = json.dumps(listing).encode(), 'application/json'
@@ -668,7 +669,12 @@ def serve(catalog, port, generate, manager=None):
                                 return dict(prepared,target=target,project=project,destination=str(target_root),discoverableBy=compatible_agents(target_root))
                             result = manager.job(action,payload,project_job)
                     elif action in {'install', 'replace', 'comparison', 'discard', 'archive', 'restore'}:
-                        result = getattr(manager, action)(payload)
+                        if action == 'archive':
+                            result = workbench.archive(workbench.entry(payload.get('id')), payload.get('fingerprint'))
+                        elif action == 'restore':
+                            result = manager.restore(payload, allowed_roots=workbench.registered_roots())
+                        else:
+                            result = getattr(manager, action)(payload)
                         if action in {'install','replace'} and result.get('root'):
                             destination_root = Path(result['root'])
                             if destination_root not in catalog.roots: catalog.roots.append(destination_root)

@@ -673,7 +673,7 @@ document.addEventListener('click', async (e) => {
       const s = manageData.installed.find((x) => x.id === b.dataset.remove);
       showDialog(
         dialogHeader('Remove ' + esc(s.name) + '?') +
-          `<p>This removes the skill from global discovery and keeps an archived copy for restoration.${s.linked ? ' Only the link is moved; its target folder is preserved.' : ''}</p><p id="form-message" role="status"></p><button class="button primary" id="confirm-remove">Remove and archive</button>`,
+          `<p>This archives the copy at ${esc(s.location)} for later restoration.${s.linked ? ' Only the link is moved; its target folder is preserved.' : ''}</p><p id="form-message" role="status"></p><button class="button primary" id="confirm-remove">Remove and archive</button>`,
       );
       $('#confirm-remove').onclick = async () => {
         try {

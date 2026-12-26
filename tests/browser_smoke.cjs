@@ -188,6 +188,17 @@ const [url,fixture,out]=process.argv.slice(2);
   await page.locator('[data-manage-tab="for-you"]').first().click();await page.locator('#usage-provider').selectOption('codex');await page.locator('#preview-usage').click();await page.locator('#maint-save-sample').click();await addMenu('#maintenance');await page.locator('[data-maint-page="history"]').click();await page.locator('#maint-save-exclusions').waitFor();assert.equal(await page.locator('[data-sample-open]').count(),1);await page.locator('#maint-exclude-projects').fill(fixture+'/other');await page.locator('#maint-save-exclusions').click();await page.locator('[data-maint-page="history"]').waitFor();await close();await page.locator('#preview-usage').click();await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===1);assert.match(await page.locator('.history-coverage').innerText(),/excluded by your settings/);await addMenu('#maintenance');await page.locator('[data-maint-page="history"]').click();await page.locator('[data-sample-open]').click();await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===2);assert.equal(await page.locator('[data-usage-text]').count(),2);
  });
  await checked('Maintenance keyboard return focus',async()=>{await addMenu('#maintenance');await page.waitForFunction(()=>document.querySelector('dialog.skill-dialog')?.open&&document.querySelector('#dialog-title')?.textContent==='Maintain library');assert.equal(await page.locator('#dialog-title').evaluate(e=>document.activeElement===e),true);await page.keyboard.press('Escape');await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.activeElement===document.querySelector('#add-skills-menu summary'));assert.equal(await page.locator('#add-skills-menu summary').evaluate(e=>document.activeElement===e),true);});
+ await checked('Archive and restore an agent copy by keyboard',async()=>{
+  await page.locator('[data-manage-tab="installed"]').first().click();
+  const row=page.locator('.library-name').filter({hasText:/Diagnosing bugs/i}).first();
+  await row.press('Enter');
+  await page.locator('dialog [data-remove]').press('Enter');
+  await page.locator('#confirm-remove').press('Enter');
+  await page.locator('#show-removed').filter({hasText:/·/}).press('Enter');
+  await page.locator('.archive-row').filter({hasText:/Diagnosing bugs/i}).locator('[data-restore]').press('Enter');
+  await row.waitFor();
+  assert.ok(fs.existsSync(fixture+'/.codex/skills/diagnosing-bugs/SKILL.md'));
+ });
  await checked('No runtime or console errors',async()=>assert.deepEqual(errors,[]));
  }catch(error){fs.writeFileSync(out+'/failure.txt',await page.locator('body').innerText());await page.screenshot({animations:'disabled',path:out+'/failure.png'});throw error;}finally{fs.writeFileSync(out+'/checks.json',JSON.stringify({url,checks,errors},null,2));await browser.close();}
  console.log(JSON.stringify(checks));

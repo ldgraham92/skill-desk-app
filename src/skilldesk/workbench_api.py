@@ -31,6 +31,16 @@ class Workbench:
         if not item:raise ValueError('Skill is no longer in the library. Refresh and choose again.')
         return item
 
+    def registered_roots(self):
+        return {root for root in self.catalog.roots if not self.projects.scope(root)
+                or root in self.projects.roots()}
+
+    def archive(self, entry, expected):
+        folder = Path(entry['folder'])
+        if folder.parent not in self.registered_roots():
+            raise ValueError('Reconnect this library before removing a skill.')
+        return self.manager.archive(dict(id=folder.name, fingerprint=expected), root=folder.parent)
+
     def favorite(self,ids,value):
         store=StateFile(self.manager.state/'preferences.json',{})
         saved=set(store.value.get('saved',[]))
@@ -142,10 +152,9 @@ class Workbench:
                     elif action=='archive':
                         from .management import fingerprint
                         folder=Path(entry['folder'])
-                        if folder.parent!=manager.root:raise ValueError('Batch archive is available only in the managed library.')
                         expected=data.get('fingerprints',{}).get(entry['id'])
                         if expected!=fingerprint(folder):raise ValueError('Archive selection changed. Review it again.')
-                        manager.archive(dict(id=folder.name,fingerprint=expected))
+                        self.archive(entry,expected)
                     else:raise ValueError('Unknown batch action.')
                     results.append(dict(id=entry['id'],status='done'))
                 except Exception as error:results.append(dict(id=entry['id'],status='failed',message=str(error)))
