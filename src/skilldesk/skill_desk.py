@@ -86,6 +86,47 @@ def discovery_roots(home=None):
     return list(dict.fromkeys(p.expanduser().resolve() for p in candidates))
 
 
+def author_documents(folder):
+    """Keep the author input bounded independently of discovery and change tracking."""
+    docs, omitted, notes = {}, {}, []
+    remaining = 400_000
+    paths = sorted(folder.rglob('*'))
+    for path in sorted(paths, key=lambda p: p != folder/'SKILL.md'):
+        if path.suffix.lower() not in {'.md', '.yaml', '.yml', '.json', '.txt'}:
+            continue
+        name = path.relative_to(folder).as_posix()
+        try:
+            if not path.is_file():
+                continue
+            with path.open('rb') as stream:
+                raw = stream.read(200_001)
+                if len(raw) > 200_000:
+                    digest = hashlib.sha256(raw)
+                    for chunk in iter(lambda: stream.read(65536), b''):
+                        digest.update(chunk)
+                    omitted[name] = digest.hexdigest()
+                    reason = 'over 200 KB'
+                else:
+                    try:
+                        value = raw.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n')
+                        size = len(json.dumps({name: value}, ensure_ascii=False).encode())
+                        if size <= remaining:
+                            docs[name] = value
+                            remaining -= size
+                            continue
+                        reason = 'documentation budget reached'
+                    except UnicodeDecodeError:
+                        reason = 'invalid UTF-8'
+                    omitted[name] = hashlib.sha256(raw).hexdigest()
+        except OSError:
+            reason = 'unreadable'
+            omitted[name] = None
+        notes.append(f'Excluded from AI descriptions: {name} ({reason}).')
+    # Keep the cache identity of existing, complete inputs.
+    return {p.relative_to(folder).as_posix(): docs[p.relative_to(folder).as_posix()]
+            for p in paths if p.relative_to(folder).as_posix() in docs}, omitted, notes
+
+
 def scan(root):
     result, errors = [], []
     if not root.is_dir():
@@ -99,22 +140,20 @@ def scan(root):
             meta = yaml.safe_load(front.group(1)) if front else {}
             if not isinstance(meta, dict) or not isinstance(meta.get('name'), str) or not isinstance(meta.get('description'), str):
                 raise ValueError('SKILL.md needs name and description metadata')
-            policy_file = folder / 'agents/openai.yaml'
-            config = yaml.safe_load(policy_file.read_text(encoding='utf-8')) or {} if policy_file.exists() else {}
-            explicit = meta.get('disable-model-invocation') is True or config.get('policy', {}).get('allow_implicit_invocation') is False
-            # Only text documentation is sent to the author. No workflows or scripts run.
-            docs = {}
-            for p in sorted(folder.rglob('*')):
-                if p.is_file() and p.suffix.lower() in {'.md', '.yaml', '.yml', '.json', '.txt'}:
-                    if p.stat().st_size > 200_000:
-                        raise ValueError(f'Document exceeds 200 KB: {p.name}')
-                    docs[str(p.relative_to(folder))] = p.read_text(encoding='utf-8')
+            docs, omitted, notes = author_documents(folder)
+            try:
+                config = yaml.safe_load(docs.get('agents/openai.yaml', '')) or {}
+                disabled = config.get('policy', {}).get('allow_implicit_invocation') is False
+            except (yaml.YAMLError, AttributeError, ValueError):
+                notes.append('Could not interpret agents/openai.yaml')
+                disabled = False
+            explicit = meta.get('disable-model-invocation') is True or disabled
             payload = json.dumps(docs, ensure_ascii=False)
-            if len(payload) > 400_000:
-                raise ValueError('Skill documentation exceeds 400 KB')
+            if omitted:
+                payload += json.dumps(omitted)
             digest = hashlib.sha256(payload.encode()).hexdigest()
             result.append(dict(id=folder.name, name=meta['name'], summary=meta['description'], explicit=explicit,
-                               folder=str(folder), docs=docs, digest=digest))
+                               folder=str(folder), docs=docs, digest=digest, notes=notes))
         except (OSError, ValueError, TypeError, AttributeError, yaml.YAMLError) as e:
             errors.append(f'{folder.name}: {e}')
     return result, errors
@@ -204,6 +243,7 @@ class Catalog:
                            invocationText='Request this skill directly.' if s['explicit'] else 'Codex may select this skill when relevant; you can also request it directly.')
                 if guidance: row.update(guidance)
                 else: pending.append((s, key))
+                row['notice'] = s['notes'] + row['notice']
                 if s['claude']:
                     row['prompt'] = row['prompt'].replace('$'+s['name'], '/'+s['name'])
                     row['invocationText'] = row['invocationText'].replace('Codex', 'Claude')
