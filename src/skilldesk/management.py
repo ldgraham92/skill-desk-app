@@ -43,6 +43,18 @@ def metadata(text):
     return value
 
 
+def skill_document(folder, relative='SKILL.md'):
+    """Allow a linked skill root, never a document outside its real tree."""
+    try:
+        root = folder.resolve(strict=True)
+        path = (root/relative).resolve(strict=True)
+    except RuntimeError as error:
+        raise OSError('Invalid document link.') from error
+    if not path.is_relative_to(root) or not path.is_file():
+        raise OSError(f'{relative} points outside the skill or is not a regular file.')
+    return path
+
+
 def inventory(folder):
     files, total = [], 0
     for p in sorted(folder.rglob('*')):
@@ -175,7 +187,7 @@ class Manager(DraftTools):
                 for p in sorted(self.root.iterdir()):
                     if p.name.startswith('.') or not (p / 'SKILL.md').is_file(): continue
                     record = self.registry.get(self.key(p.name), {})
-                    try: meta = metadata((p / 'SKILL.md').read_text(encoding='utf-8')); error = ''
+                    try: meta = metadata(skill_document(p).read_text(encoding='utf-8')); error = ''
                     except Exception as e: meta = {'name': p.name, 'description': ''}; error = str(e)
                     installed.append(dict(id=p.name, name=meta['name'], description=meta['description'],
                         kind=record.get('kind', 'Existing'), source=record.get('source', str(p)),
@@ -424,7 +436,11 @@ class Manager(DraftTools):
         roots = [Path.home()/'.codex/skills/.system/skill-creator', self.root/'writing-for-agents']
         for root in roots:
             for rel in ['SKILL.md', 'references/skill-mechanics.md']:
-                if (root/rel).is_file(): guidance.append((root/rel).read_text(encoding='utf-8'))
+                try:
+                    document = skill_document(root, rel)
+                except OSError:
+                    continue
+                guidance.append(document.read_text(encoding='utf-8'))
         schema = {'type': 'object', 'properties': {'skill_md': {'type': 'string'}}, 'required': ['skill_md'], 'additionalProperties': False}
         prompt = ('Author a self-contained ' + target_label + ' skill. Return skill_md with YAML name and description and useful Markdown instructions. '
                   'Name must be lowercase kebab-case, at most 63 characters; description at most 1024 characters. '
@@ -456,7 +472,7 @@ class Manager(DraftTools):
             if root.exists():
                 for p in discovered_instructions(root):
                     try:
-                        if metadata(p.read_text(encoding='utf-8'))['name'] == name: return f'The skill name is already installed at {p}.'
+                        if metadata(skill_document(p.parent).read_text(encoding='utf-8'))['name'] == name: return f'The skill name is already installed at {p}.'
                     except (ValueError, OSError, yaml.YAMLError): continue
         return ''
 
