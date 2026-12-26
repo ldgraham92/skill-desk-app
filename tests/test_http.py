@@ -369,3 +369,22 @@ class HttpTests(HttpFixture):
         self.job('create', brief='Write a test skill')
         self.assertNotIn('PRIVATE_MARKER', app.AUTHOR.call_args.args[0])
         self.assertIn(self.text, app.AUTHOR.call_args.args[0])
+
+    def test_context_edit_requires_unchanged_installed_copy(self):
+        folder = self.root/'fixture'
+        folder.mkdir()
+        file = folder/'SKILL.md'
+        file.write_text(self.text, encoding='utf-8')
+        self.catalog.refresh(False)
+        data = dict(op='edit-installed', id='fixture', path=str(self.home/'other'))
+        preview = self.post('workbench', **data)
+        self.assertEqual(preview['destination'], str(self.root))
+        key = dict(draft=preview['draft'], candidate='0')
+        self.post('draft-edit', **key, original=self.text, content=self.text+' Shortened.')
+        self.assertEqual(file.read_text(encoding='utf-8'), self.text)
+        saved = self.post('draft-save', **key)['saved']
+        reopened = self.post('draft-reopen', id=saved)
+        file.write_text(self.text+' Changed externally.', encoding='utf-8')
+        self.assertEqual(self.request('/api/comparison', key)[0], 400)
+        self.assertEqual(self.request('/api/comparison', dict(key,draft=reopened['draft']))[0], 400)
+        self.assertTrue(file.read_text(encoding='utf-8').endswith('Changed externally.'))

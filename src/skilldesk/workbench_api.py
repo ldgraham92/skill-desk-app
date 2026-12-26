@@ -105,6 +105,7 @@ class Workbench:
             'duplicates': self._duplicates,
             'collections': self._collections,
             'quality': self._quality,
+            'edit-installed': self._edit_installed,
             'provenance': self._provenance,
             'pin': self._pin,
             'upstream-baseline': self._upstream_baseline,
@@ -175,6 +176,31 @@ class Workbench:
 
     def _collections(self, data):
         return self.library.collection_coverage(self.entries())
+
+    def _edit_installed(self, data):
+        from .agents import native_agent
+        entry = self.entry(data.get('id'))
+        folder = Path(entry['folder'])
+        root = folder.parent
+        if root not in self.registered_roots() or folder.name != entry['name'] or folder.is_symlink():
+            raise ValueError('Edit this skill in its original folder, then refresh the library.')
+        expected = tree_digest(folder)
+        preview = self.manager.stage([folder], 'Local edit', str(folder), root, [root])
+        key = preview['draft']
+        try:
+            candidate = preview['candidates'][0]
+            if candidate['treeDigest'] != expected or candidate['name'] != folder.name:
+                raise ValueError('This folder cannot be copied exactly. Check the original files.')
+            draft = self.manager.drafts[key]
+            origin = self.manager.registry.get(str(folder), {})
+            draft.update(editTarget=[folder.name, expected], target_agent=native_agent(root),
+                         kind=origin.get('kind', 'Local edit'), source=origin.get('source', str(folder)))
+            if entry['project']:
+                draft['project_path'] = self.projects.get(entry['project'])['path']
+            return preview
+        except Exception:
+            self.manager.discard(dict(draft=key))
+            raise
 
     def _quality(self, data):
         entry=self.entry(data.get('id'));return quality(entry['folder'],data.get('agents') or entry['harnesses'])

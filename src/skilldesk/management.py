@@ -486,6 +486,8 @@ class Manager(DraftTools):
             folder=root/details['name']
             if not self.root_link_allowed(root): raise ValueError('Replacement is unavailable for unregistered linked library locations.')
             digest=tree_digest(folder)
+            if draft.get('editTarget') and draft['editTarget'] != [folder.name, digest]:
+                raise ValueError('The installed copy or name changed. Reopen it from Context estimate.')
             current_files=inventory(folder);next_files=details['files']
             old=(folder/'SKILL.md').read_text(encoding='utf-8')
             diff='\n'.join(difflib.unified_diff(old.splitlines(),details['content'].splitlines(),fromfile='Installed SKILL.md',tofile='Incoming SKILL.md',lineterm=''))
@@ -522,7 +524,7 @@ class Manager(DraftTools):
             shutil.move(str(folder),str(archive/'skill'))
             try:
                 if tree_digest(archive/'skill')!=review['fingerprint']: raise ValueError('Skill changed during replacement. Its files were restored.')
-                result=self.install(data)
+                result=self.install(data, replacing=True)
             except Exception:
                 if not folder.exists(): shutil.move(str(archive/'skill'),str(folder))
                 if origin: self.registry[str(folder)]=origin
@@ -534,10 +536,12 @@ class Manager(DraftTools):
             draft['installed'][data['candidate']]=result
             return result
 
-    def install(self, data):
+    def install(self, data, *, replacing=False):
         with self.lock:
             draft = self.drafts.get(data.get('draft'))
             if not draft or data.get('candidate') not in draft['paths']: raise ValueError('Preview expired. Import or create again.')
+            if draft.get('editTarget') and not replacing:
+                raise ValueError('Compare the installed copy before applying this edit.')
             completed=draft.setdefault('installed',{}).get(data['candidate'])
             if completed: return dict(completed,alreadyInstalled=True)
             folder = draft['paths'][data['candidate']]
