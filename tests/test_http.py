@@ -65,8 +65,14 @@ class HttpFixture(unittest.TestCase):
                 headers = {'Content-Type': 'application/json', 'Origin': f'http://127.0.0.1:{self.port}',
                            'X-Skill-Desk-Token': self.token, **headers}
                 headers = {k:v for k,v in headers.items() if v is not None}
-            conn.request('GET' if data is None else 'POST', path,
-                         None if data is None else json.dumps(data), headers)
+            # http.client normally sends headers and body separately. For early
+            # rejections Windows can reset the connection on that second write.
+            # Write the whole fixture request once, including any invalid body.
+            chunks = []
+            with patch.object(conn, 'send', side_effect=chunks.append):
+                conn.request('GET' if data is None else 'POST', path,
+                             None if data is None else json.dumps(data), headers)
+            conn.send(b''.join(chunks))
             response = conn.getresponse()
             self.response_headers = response.headers
             return response.status, response.read()
