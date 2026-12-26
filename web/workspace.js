@@ -128,7 +128,7 @@ function installedWorkspace() {
   );
   const sources = [...new Set(manageData.installed.filter(scopeMatches).map(sourceLabel))].sort();
   return `<div class="library-toolbar"><button class="button" id="check-skill-updates">Check for skill updates</button><span>${rows.length === all.length ? all.length : rows.length + ' of ' + all.length} installed</span><label class="visually-hidden" for="library-source">Filter by source</label><select id="library-source"><option value="all">All sources</option>${sources.map((s) => `<option ${librarySource === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div><div class="library-toolbar">${installedFilter('tag', 'Tag', all)}${installedFilter('collection', 'Collection', all)}
-<button class="text-link" id="context-report">Context estimate</button><button class="text-link" id="advanced-filters">Advanced &amp; saved searches</button><button class="text-link" id="clear-installed">Clear filters</button>
+<button class="text-link" id="local-use">Local usage</button><button class="text-link" id="context-report">Context estimate</button><button class="text-link" id="advanced-filters">Advanced &amp; saved searches</button><button class="text-link" id="clear-installed">Clear filters</button>
 <button class="text-link" data-maint-page="collections">Manage collections</button></div>
 <div class="manage-actions" id="batch-tools" ${rows.some((s) => checkedSkills.has(s.id)) ? '' : 'hidden'}><button class="button" data-maint-batch="favorite">Favorite selected</button><button class="button" data-maint-batch="export">Export selected</button><button class="button" data-maint-batch="archive">Review archive</button></div>
 <div class="library-list" id="maint-results">${rows.map((s) => `<article class="library-row"><input type="checkbox" aria-label="Select ${esc(s.name)}" data-installed-select="${esc(s.id)}" ${checkedSkills.has(s.id) ? 'checked' : ''}><button class="library-name" data-library-detail="${esc(s.id)}">${esc(displaySkillName(s.name))}${updateLabel(s)}${s.error ? '<small class="form-error">Needs attention</small>' : ''}${s.diverged ? '<small>Multiple copies · Copies differ</small>' : s.duplicates?.length ? '<small>Multiple copies</small>' : ''}</button><p>${esc(shortDescription(s.description))}${s.tags?.length ? `<br><small>${esc(s.tags.join(' · '))}</small>` : ''}</p><span class="library-origin">${esc(sourceLabel(s))}</span><span class="library-provider">${(s.harnesses || []).map(harnessLabel).join(' · ')}</span><details class="action-menu row-menu"><summary aria-label="Actions for ${esc(s.name)}">•••</summary><div class="action-popover"><button data-library-detail="${esc(s.id)}">Skill details</button><button data-maint-notes="${esc(s.id)}">Notes and tags</button><button data-maint-quality="${esc(s.id)}">Check quality</button><button data-maint-provenance="${esc(s.id)}">Origin and updates</button>${s.readOnly ? '' : `<button data-remove="${esc(s.id)}">Remove and archive</button>`}</div></details></article>`).join('') || `<div class="library-empty"><h2>${all.length ? 'No matching skills' : 'Your library starts here'}</h2><p>${all.length ? 'Try another search or source.' : 'Explore the collections, or find skills that fit your recent work.'}</p><button class="button" data-manage-tab="discover">Explore collections</button></div>`}</div><div class="library-history-link"><button class="text-link" id="installation-history">Installation history & usefulness</button></div><button class="library-removed" id="show-removed">Removed skills${manageData.archived.length ? ' · ' + manageData.archived.length : ''} <span aria-hidden="true">›</span></button><div class="library-suggestion"><span>Find skills for the way you work</span><button class="text-link" data-manage-tab="for-you">Get recommendations <span aria-hidden="true">→</span></button></div>`;
@@ -727,4 +727,32 @@ document.addEventListener('click', (e) => {
   );
   $('#context-agent').onchange = (e) => estimateContext(e.target.value);
   estimateContext(agent);
+});
+
+document.addEventListener('click', (e) => {
+  if (e.target.id !== 'local-use') return;
+  showDialog(
+    dialogHeader('Explicit skill usage') +
+      `<p>Read up to 90 days of local Codex and Claude Code history for explicit $skill and /skill requests. History exclusions apply. No prompts are saved or sent to an agent.</p><p>Automatic invocations may be invisible. Missing, repeated or partial records can affect counts. No matches cannot establish non-use.</p><button class="button" id="scan-invocations">Scan local history</button><section id="invocation-counts" role="status"></section>`,
+  );
+  const results = $('#invocation-counts');
+  $('#scan-invocations').onclick = async (e) => {
+    e.target.disabled = true;
+    results.textContent = 'Reading local history…';
+    try {
+      const report = await maintApi('invocations', { project: projectSelection });
+      results.innerHTML =
+        report.counts
+          .map(
+            (r) =>
+              `<p><strong>${esc(r.name)}</strong> · ${harnessLabel(r.agent)} · ${r.count} requests · Last seen ${esc(r.lastUse)} UTC</p>`,
+          )
+          .join('') || '<p>No explicit requests found in the available sample.</p>';
+      results.innerHTML += list(report.notes);
+    } catch (err) {
+      results.textContent = err.message;
+    } finally {
+      e.target.disabled = false;
+    }
+  };
 });

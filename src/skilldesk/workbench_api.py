@@ -306,6 +306,16 @@ class Workbench:
                 raise
             manager.transactions.phase(operation,'complete');self.catalog.refresh(generate=False)
             return dict(relocated=True,backup=str(saved),destination=str(target),linkedFrom=str(source))
+        if op=='invocations':
+            from .usage_history import scan
+            project=self.projects.get(data['project']) if data.get('project') else None
+            names={a:set() for a in ('codex','claude')}
+            for entry in self.entries():
+                if entry['project'] and entry['project']!=data.get('project'):continue
+                for agent in names:
+                    if agent in entry['harnesses']:names[agent].add(entry['name'])
+            return scan(list(names),days=90,project_path=project['path'] if project else None,
+                        exclusions=self.history.value,invocation_names=names)
         if op=='history-options':
             options={}
             for key in ('projects','locations'):
