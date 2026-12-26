@@ -19,7 +19,7 @@ class HttpTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.home = Path(tmp.name)
+        self.home = Path(tmp.name).resolve()
         self.enterContext(patch.object(Path, 'home', return_value=self.home))
         self.enterContext(patch.object(app, 'UPDATE_GATE', app.UpdateGate()))
         self.enterContext(patch.object(app, 'AUTHOR', autospec=True))
