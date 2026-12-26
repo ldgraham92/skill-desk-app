@@ -301,6 +301,20 @@ class Manager(DraftTools):
                 details = validate_folder(folder)
                 destination = base / str(i)
                 shutil.copytree(folder, destination, ignore=shutil.ignore_patterns('.git'))
+                if kind == 'Harness Copy' and native_agent(target_root or self.root)=='opencode':
+                    meta = metadata(details['content'])
+                    custom = meta.get('metadata', {})
+                    if (details['invocation']=='Explicit request' or meta.get('disable-model-invocation') is True
+                            or isinstance(custom,dict) and custom.get('opencode/autoinvoke') is False):
+                        from .opencode_support import require_v2
+                        require_v2()
+                        if not isinstance(custom,dict): raise ValueError('Review OpenCode metadata before copying.')
+                        if 'opencode/autoinvoke' not in custom:
+                            meta.setdefault('metadata',{})['opencode/autoinvoke'] = False
+                            body = re.split(r'(?m)^\ufeff?---\s*$',details['content'],maxsplit=2)[2]
+                            (destination/'SKILL.md').write_text('---\n'+yaml.safe_dump(meta,sort_keys=False)+'---\n'+body,encoding='utf-8')
+                            details = validate_folder(destination)
+                            details['warnings'].append('Added OpenCode V2 explicit-only metadata to the preview.')
                 from .library_tools import quality
                 details['compatibility']=quality(destination,compatible_agents(target_root or self.root))
                 details['treeDigest'] = tree_digest(destination)
@@ -400,7 +414,9 @@ class Manager(DraftTools):
     def create(self, data, progress=None):
         provider_label = getattr(self.generate, 'label', 'Codex')
         target_label = AGENT_LABELS[data.get('target', native_agent(self.root))]
-        if target_label=='OpenCode' and data.get('explicit'): raise ValueError('OpenCode uses version-specific invocation metadata. Skill-Desk\'s explicit-only checkbox currently supports Codex, Claude Code, and Cursor. Review OpenCode V2 metadata.opencode/autoinvoke or configure skill permissions in older versions.')
+        if target_label=='OpenCode' and data.get('explicit'):
+            from .opencode_support import require_v2
+            require_v2()
         brief = data.get('brief', '')
         if not isinstance(brief, str) or not brief.strip() or len(brief) > 30_000:
             raise ValueError('Describe what the skill should do, when to use it, and the result you want. Maximum 30,000 characters.')
@@ -421,8 +437,11 @@ class Manager(DraftTools):
         with tempfile.TemporaryDirectory() as temp:
             p = Path(temp); (p / 'SKILL.md').write_text(output['skill_md'], encoding='utf-8')
             meta = metadata(output['skill_md'])
-            if target_label in {'Claude Code','Cursor'} and data.get('explicit'):
-                meta['disable-model-invocation'] = True
+            if target_label in {'Claude Code','Cursor','OpenCode'} and data.get('explicit'):
+                if target_label == 'OpenCode':
+                    meta.setdefault('metadata', {})['opencode/autoinvoke'] = False
+                else:
+                    meta['disable-model-invocation'] = True
                 body = re.split(r'(?m)^\ufeff?---\s*$', output['skill_md'], maxsplit=2)[2]
                 (p/'SKILL.md').write_text('---\n'+yaml.safe_dump(meta, sort_keys=False)+'---\n'+body, encoding='utf-8')
             (p/'agents').mkdir()

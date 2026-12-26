@@ -47,3 +47,16 @@ class ImportTests(unittest.TestCase):
         self.assertTrue(self.manager.conflict('inner',root,[root]))
         (root/'example/SKILL.md').write_text(foundation.MD,encoding='utf-8')
         self.assertFalse(self.manager.conflict('inner',root,[root]))
+
+    def test_opencode_v2_creation_and_copy(self):
+        from skilldesk.management import metadata
+        with patch('skilldesk.providers.executable',return_value='/fixture/opencode'),patch('skilldesk.opencode_support.run_process',return_value=SimpleNamespace(stdout='2.1.0',returncode=0)):
+            preview=self.manager.create(dict(brief='Create',target='opencode',explicit=True))
+            item=preview['candidates'][0]
+            self.assertFalse(metadata(item['content'])['metadata']['opencode/autoinvoke'])
+            source=self.manager.drafts[preview['draft']]['paths']['0']
+            path=source/'SKILL.md'
+            path.write_bytes(foundation.MD.encode())
+            copy=self.manager.stage([source],'Harness Copy','Test',self.base/'.opencode/skills')
+            self.assertIn('opencode/autoinvoke: false',copy['candidates'][0]['content'])
+            self.assertEqual(path.read_bytes(),foundation.MD.encode())

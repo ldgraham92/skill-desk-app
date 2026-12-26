@@ -159,6 +159,9 @@ def scan(root, only=None):
                 notes.append('Could not interpret agents/openai.yaml')
                 disabled = False
             explicit = meta.get('disable-model-invocation') is True or disabled
+            custom = meta.get('metadata')
+            if native_agent(root)=='opencode' and isinstance(custom,dict):
+                explicit = custom.get('opencode/autoinvoke',not meta.get('disable-model-invocation')) is False
             payload = json.dumps(docs, ensure_ascii=False)
             if omitted:
                 payload += json.dumps(omitted)
