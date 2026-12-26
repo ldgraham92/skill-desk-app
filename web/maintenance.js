@@ -64,6 +64,7 @@ async function maintenanceHome() {
       ['collections', 'Local collections'],
       ['duplicates', 'Find duplicates'],
       ['backup', 'Backup and restore'],
+      ['storage', 'Storage and cleanup'],
       ['recovery', 'Recover interrupted work'],
       ['history', 'History controls'],
       ['runs', 'Compare recommendation runs'],
@@ -156,6 +157,22 @@ async function maintPage(page) {
       'Backup and restore',
       `<p>Backups contain the selected local content and may include your private notes and filesystem paths. Review your selection before exporting.</p><label class="checkbox-label"><input id="maint-backup-settings" type="checkbox">Include application settings and project registrations</label><label class="checkbox-label"><input id="maint-backup-drafts" type="checkbox">Include explicitly saved drafts and revisions</label>${maintData.entries.map((r) => `<label class="checkbox-label"><input type="checkbox" data-maint-select="${esc(r.id)}">${esc(r.name)} · ${esc(r.library)}</label>`).join('')}<button class="button primary" id="maint-backup-export">Export selected backup</button><hr><label for="maint-backup-file">Restore a workspace backup</label><input id="maint-backup-file" type="file" accept=".zip"><button class="button" id="maint-backup-preview">Verify and preview restore</button>`,
     );
+  }
+  if (page === 'storage') {
+    const r = await maintApi('storage');
+    const size = (n) => n.toLocaleString() + ' bytes';
+    maintFrame(
+      'Storage and cleanup',
+      `<p>Recovery copies and records · ${size(r.recoveryBytes)}</p><p>Archives and undone installs · ${size(r.archiveBytes)}</p><h3>Review cleanup</h3><p>Remove ${r.copies} verified copies from operations completed at least 30 days ago. This frees ${size(r.eligibleBytes)}. You cannot undo cleanup. Archives, baselines, records and unfinished operations stay intact.</p><button class="button" id="clean-storage" ${r.copies ? '' : 'disabled'}>Remove reviewed copies</button>`,
+    );
+    $('#clean-storage').onclick = async () => {
+      try {
+        const done = await maintApi('storage-clean', { review: r.review });
+        maintFrame('Cleanup complete', `<p>Removed ${done.removed} recovery copies.</p>`);
+      } catch (err) {
+        errorMessage(err.message);
+      }
+    };
   }
   if (page === 'recovery') {
     maintFrame(

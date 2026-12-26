@@ -109,6 +109,8 @@ class Workbench:
                 draft['upstream']={'0':origin['upstream']}
                 draft['baselines']={'0':manager.state/'baselines'/origin['baseline']}
             return result
+        if op=='storage':return manager.transactions.storage()
+        if op=='storage-clean':return manager.transactions.clean(data.get('review'))
         if op=='recovery-preview':return manager.transactions.preview(data.get('id'))
         if op=='recovery-apply':
             record=manager.transactions.recover(data.get('id'),data.get('expected'),data.get('mode'))

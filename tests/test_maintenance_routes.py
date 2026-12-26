@@ -76,3 +76,20 @@ class RouteTests(unittest.TestCase):
   self.assertEqual(w.backup.restore(dict(id=key,selections=[dict(index=0)]))['results'][0]['status'],'failed')
   self.assertEqual(w.backup.restore(selection)['results'][0]['status'],'restored')
   self.assertEqual((new/'example/SKILL.md').read_bytes(),(folder/'SKILL.md').read_bytes())
+ def test_review_cleanup_keeps_unfinished_archives_and_baselines(self):
+  folder=self.install();w=self.workbench();t=self.m.transactions
+  old=t.begin('replace',folder,folder)
+  unfinished=t.begin('archive',folder)
+  with patch('skilldesk.transactions.time.time',return_value=time.time()-32*86400):
+   t.phase(old,'complete')
+  for name in ['archive','baselines']:
+   path=self.state/name/'example';path.mkdir(parents=True);(path/'keep').write_bytes(b'safe')
+  review=w.handle(dict(op='storage'))
+  self.assertGreater(review['eligibleBytes'],0)
+  self.assertGreater(review['archiveBytes'],0)
+  w.handle(dict(op='storage-clean',review=review['review']))
+  self.assertFalse((t.root/old['id']/'before').exists())
+  self.assertTrue((t.root/unfinished['id']/'before').exists())
+  self.assertTrue((self.state/'archive/example/keep').exists())
+  self.assertTrue((self.state/'baselines/example/keep').exists())
+  self.assertTrue((folder/'SKILL.md').exists())
