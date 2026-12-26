@@ -188,6 +188,14 @@ const [url,fixture,out]=process.argv.slice(2);
   await page.locator('[data-manage-tab="for-you"]').first().click();await page.locator('#usage-provider').selectOption('codex');await page.locator('#preview-usage').click();await page.locator('#maint-save-sample').click();await page.locator('#maintenance').click();await page.locator('[data-maint-page="history"]').click();await page.locator('#maint-save-exclusions').waitFor();assert.equal(await page.locator('[data-sample-open]').count(),1);await page.locator('#maint-exclude-projects').fill(fixture+'/other');await page.locator('#maint-save-exclusions').click();await page.locator('[data-maint-page="history"]').waitFor();await close();await page.locator('#preview-usage').click();await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===1);assert.match(await page.locator('.history-coverage').innerText(),/excluded by your settings/);await page.locator('#maintenance').click();await page.locator('[data-maint-page="history"]').click();await page.locator('[data-sample-open]').click();await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===2);assert.equal(await page.locator('[data-usage-text]').count(),2);
  });
  await checked('Maintenance keyboard return focus',async()=>{await page.locator('#maintenance').click();await page.waitForFunction(()=>document.querySelector('dialog.skill-dialog')?.open&&document.querySelector('#dialog-title')?.textContent==='Maintain library');assert.equal(await page.locator('#dialog-title').evaluate(e=>document.activeElement===e),true);await page.keyboard.press('Escape');await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.activeElement===document.querySelector('#maintenance'));assert.equal(await page.locator('#maintenance').evaluate(e=>document.activeElement===e),true);});
+ await checked('Reconnect preserves library navigation and does not replay jobs',async()=>{
+  const requests=[];const collect=r=>{if(r.method()==='POST')requests.push(r.url());};
+  await page.locator('[data-view=all]').click();await page.locator('#search').fill('diagnosing-bugs');
+  await page.locator('.skill-row').first().click();await page.evaluate(()=>window.rememberLibrary());
+  page.on('request',collect);await page.reload();await page.waitForFunction(()=>document.querySelector('#search').value==='diagnosing-bugs');
+  assert.ok(!requests.some(url=>/api\/(create|import|recommend)$/.test(url)));page.off('request',collect);
+  await page.locator('#search').fill('');await page.locator('[data-view=manage]').click();
+ });
  await checked('Review closing, keep working and save previews',async()=>{
   await page.locator('[data-manage-tab=installed]').first().click();
   const result=await api('/api/import',{mode:'markdown',content:'---\nname: close-example\ndescription: Test\n---\nExample'});
