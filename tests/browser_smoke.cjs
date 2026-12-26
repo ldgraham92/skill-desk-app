@@ -188,6 +188,21 @@ const [url,fixture,out]=process.argv.slice(2);
   await page.locator('[data-manage-tab="for-you"]').first().click();await page.locator('#usage-provider').selectOption('codex');await page.locator('#preview-usage').click();await page.locator('#maint-save-sample').click();await addMenu('#maintenance');await page.locator('[data-maint-page="history"]').click();await page.locator('#maint-save-exclusions').waitFor();assert.equal(await page.locator('[data-sample-open]').count(),1);await page.locator('#maint-exclude-projects').fill(fixture+'/other');await page.locator('#maint-save-exclusions').click();await page.locator('[data-maint-page="history"]').waitFor();await close();await page.locator('#preview-usage').click();await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===1);assert.match(await page.locator('.history-coverage').innerText(),/excluded by your settings/);await addMenu('#maintenance');await page.locator('[data-maint-page="history"]').click();await page.locator('[data-sample-open]').click();await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===2);assert.equal(await page.locator('[data-usage-text]').count(),2);
  });
  await checked('Maintenance keyboard return focus',async()=>{await addMenu('#maintenance');await page.waitForFunction(()=>document.querySelector('dialog.skill-dialog')?.open&&document.querySelector('#dialog-title')?.textContent==='Maintain library');assert.equal(await page.locator('#dialog-title').evaluate(e=>document.activeElement===e),true);await page.keyboard.press('Escape');await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.activeElement===document.querySelector('#add-skills-menu summary'));assert.equal(await page.locator('#add-skills-menu summary').evaluate(e=>document.activeElement===e),true);});
+ await checked('Descriptions are opt-in, cancellable and use the selected agent',async()=>{
+  await page.locator('#library-settings').press('Enter');
+  assert.equal(await page.locator('#auto-descriptions').isChecked(),false);
+  await page.locator('[data-author=start]').press('Enter');
+  await page.locator('[data-author=pause]').press('Enter');
+  await page.locator('[data-author=start]').waitFor();
+  await page.locator('[data-author=start]').click();
+  await page.locator('[data-author=cancel]').click();
+  await page.locator('[data-author=start]').waitFor();
+  await page.locator('#auto-descriptions').check();
+  await page.waitForFunction(()=>descriptionStatus.automatic);
+  const dir=fixture+'/skills/new-example';fs.mkdirSync(dir);fs.writeFileSync(dir+'/SKILL.md','---\nname: new-example\ndescription: Test\n---\nInstructions.');
+  await page.waitForFunction(()=>skills.some(s=>s.id==='new-example'&&s.authored));
+  await page.locator('#auto-descriptions').uncheck();await page.waitForFunction(()=>!descriptionStatus.automatic);await close();
+ });
  await checked('Separate sync errors use real newlines',async()=>{
   for(const n of ['invalid-a','invalid-b']){const dir=fixture+'/skills/'+n;fs.mkdirSync(dir);fs.writeFileSync(dir+'/SKILL.md','invalid');}
   await page.waitForFunction(()=>document.querySelector('footer pre')?.textContent.includes('invalid-b'));

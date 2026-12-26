@@ -62,7 +62,7 @@ function sourceLabel(skill) {
   );
 }
 function libraryHeader() {
-  return `<div class="library-heading"><div><h1>Manage skills</h1><p>Choose the skills you work with.</p></div><div class="library-tools">${typeof multiCopy !== 'undefined' && multiCopy ? '<button class="button" id="resume-multi-copy">Review pending copies</button>' : ''}<button class="button" id="library-settings">Library settings</button><details class="action-menu" id="add-skills-menu"><summary class="button primary">Add skills <span aria-hidden="true">⌄</span></summary><div class="action-popover"><button data-manage-tab="discover">Browse collections</button><button id="create-skill">Create with an agent</button><button id="import-skill">Import from GitHub or Markdown</button><button id="import-package">Import a package</button><button id="nearby-receive">Receive from a device</button><button id="export-package">Export a package</button><button id="saved-drafts">Saved drafts</button><button id="maintenance">Maintain library</button><button id="installation-history-menu">Installation history</button></div></details></div></div><nav class="library-tabs" aria-label="Manage skills sections">${[
+  return `<div class="library-heading"><div><h1>Manage skills</h1><p>Choose the skills you work with.</p></div><div class="library-tools">${typeof multiCopy !== 'undefined' && multiCopy ? '<button class="button" id="resume-multi-copy">Review pending copies</button>' : ''}<button class="button" id="library-settings">Library settings &amp; AI descriptions</button><details class="action-menu" id="add-skills-menu"><summary class="button primary">Add skills <span aria-hidden="true">⌄</span></summary><div class="action-popover"><button data-manage-tab="discover">Browse collections</button><button id="create-skill">Create with an agent</button><button id="import-skill">Import from GitHub or Markdown</button><button id="import-package">Import a package</button><button id="nearby-receive">Receive from a device</button><button id="export-package">Export a package</button><button id="saved-drafts">Saved drafts</button><button id="maintenance">Maintain library</button><button id="installation-history-menu">Installation history</button></div></details></div></div><nav class="library-tabs" aria-label="Manage skills sections">${[
     ['installed', 'Installed'],
     ['discover', 'Discover'],
     ['for-you', 'For you'],
@@ -277,9 +277,10 @@ document.addEventListener('click', async (e) => {
     if (b.id === 'library-settings') {
       showDialog(
         dialogHeader('Library settings') +
-          '<div id="provider-controls"></div><div class="manage-actions"><button class="button" id="agent-readiness-settings">Check agent readiness</button><button class="button" id="installation-history-settings">Installation history</button><button class="button" id="local-diagnostics">Local diagnostics</button><button class="button" id="library-health">Check library health</button></div>',
+          '<div id="provider-controls"></div><section id="description-options"></section><div class="manage-actions"><button class="button" id="agent-readiness-settings">Check agent readiness</button><button class="button" id="installation-history-settings">Installation history</button><button class="button" id="local-diagnostics">Local diagnostics</button><button class="button" id="library-health">Check library health</button></div>',
       );
       renderProviderControls();
+      paintDescriptions();
     }
     if (b.dataset.libraryDetail) openSkillDetails(b.dataset.libraryDetail);
     if (b.id === 'show-removed')
