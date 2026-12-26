@@ -230,6 +230,21 @@ function maintUpdateReview(r) {
   );
 }
 function showMaintenanceResult(result) {
+  if (result.workbenchType === 'statuses') {
+    updateStatuses.clear();
+    for (const row of result.workbenchResult) updateStatuses.set(row.folder, row);
+    renderManage();
+    maintFrame(
+      'Skill update results',
+      result.workbenchResult
+        .map(
+          (row) =>
+            `<article class="readiness-entry"><strong>${esc(row.name)} · ${esc(row.status)}</strong><p class="source-path">${esc(row.folder)}</p>${row.error ? `<p>${esc(row.error)}</p>` : ''}<button class="button" data-origin-review="${esc(row.id)}">Review updates</button></article>`,
+        )
+        .join('') || '<p>No GitHub-tracked skills in your libraries.</p>',
+    );
+    return;
+  }
   if (result.workbenchType === 'provenance') {
     maintProvenance(result.workbenchResult.id);
     return;

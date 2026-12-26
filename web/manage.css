@@ -496,6 +496,8 @@
   color: var(--accent);
 }
 .library-toolbar {
+  flex-wrap: wrap;
+  gap: 8px;
   display: flex;
   justify-content: space-between;
   align-items: center;
