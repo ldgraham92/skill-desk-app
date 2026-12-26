@@ -6,6 +6,32 @@ let maintData = null,
   maintFile = null,
   maintQuality = null;
 const maintApi = (op, data = {}) => api('/api/workbench', { op, ...data });
+function restoreChoice(x) {
+  const picker =
+    x.kind === 'skill'
+      ? `<label>${x.needsDestination ? 'Destination required' : 'Change destination'}<select data-map="${x.index}"><option value="">Choose library</option>${maintBackup.libraries.map((path, i) => `<option value="${i}">${esc(path)}</option>`).join('')}</select></label>`
+      : '';
+  return `<label class="checkbox-label"><input type="checkbox" data-restore-select="${x.index}" ${x.needsDestination ? 'disabled' : ''}>${esc(x.kind)} · ${esc(x.name)}</label><p class="source-path">${esc(x.destination)}</p>${picker}${x.needsDestination ? '' : x.conflict ? `<label class="checkbox-label"><input type="checkbox" data-restore-replace="${x.index}">Replace this existing destination</label>` : '<p>New destination</p>'}`;
+}
+document.addEventListener('change', async (e) => {
+  const select = e.target;
+  if (!select.matches('[data-map]') || !select.value) return;
+  const article = select.closest('article');
+  article.querySelectorAll('input,select').forEach((el) => (el.disabled = true));
+  try {
+    const item = await maintApi('backup-map', {
+      id: maintBackup.id,
+      index: Number(select.dataset.map),
+      library: Number(select.value),
+    });
+    maintBackup.objects[item.index] = item;
+    article.innerHTML = restoreChoice(item);
+    article.querySelector('input').focus();
+  } catch (err) {
+    article.innerHTML = restoreChoice(maintBackup.objects[Number(select.dataset.map)]);
+    errorMessage(err.message);
+  }
+});
 function maintFrame(title, body) {
   showDialog(dialogHeader(title) + body + '<p id="form-message" role="alert"></p>');
 }
@@ -433,7 +459,7 @@ document.addEventListener('click', async (e) => {
       maintBackup = await maintApi('backup-preview', { data: btoa(binary) });
       maintFrame(
         'Review workspace restore',
-        `<p>${esc(maintBackup.message)}</p>${maintBackup.objects.map((x) => `<article class="readiness-entry"><label class="checkbox-label"><input type="checkbox" data-restore-select="${x.index}">${esc(x.kind)} · ${esc(x.name)}</label><p class="source-path">${esc(x.destination)}</p>${x.conflict ? `<label class="checkbox-label"><input type="checkbox" data-restore-replace="${x.index}">Replace this existing destination</label>` : '<p>New destination</p>'}</article>`).join('')}<button class="button primary" id="maint-restore">Restore selected items</button><button class="text-link" id="maint-discard-restore">Discard review</button>`,
+        `<p>${esc(maintBackup.message)}</p>${maintBackup.objects.map((x) => `<article class="readiness-entry">${restoreChoice(x)}</article>`).join('')}<button class="button primary" id="maint-restore">Restore selected items</button><button class="text-link" id="maint-discard-restore">Discard review</button>`,
       );
     }
     if (b.id === 'maint-restore') {

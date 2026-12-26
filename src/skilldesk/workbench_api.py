@@ -182,9 +182,10 @@ class Workbench:
                 seen.add(candidate['name'])
             return result
         if op=='backup-export':return self.backup.export([self.entry(key) for key in data.get('ids',[])],data.get('settings') is True,data.get('drafts') is True)
-        if op=='backup-preview':return self.backup.preview(data,set(self.catalog.roots))
+        if op=='backup-preview':return self.backup.preview(data,self.registered_roots())
+        if op=='backup-map':return self.backup.map_destination(data,self.registered_roots())
         if op=='backup-restore':
-            result=self.backup.restore(data)
+            result=self.backup.restore(data,self.registered_roots())
             if result['restartRequired']:manager.restoreRestartRequired=True
             self.catalog.refresh(generate=False);return result
         if op=='backup-discard':

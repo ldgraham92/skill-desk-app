@@ -188,6 +188,22 @@ const [url,fixture,out]=process.argv.slice(2);
   await page.locator('[data-manage-tab="for-you"]').first().click();await page.locator('#usage-provider').selectOption('codex');await page.locator('#preview-usage').click();await page.locator('#maint-save-sample').click();await addMenu('#maintenance');await page.locator('[data-maint-page="history"]').click();await page.locator('#maint-save-exclusions').waitFor();assert.equal(await page.locator('[data-sample-open]').count(),1);await page.locator('#maint-exclude-projects').fill(fixture+'/other');await page.locator('#maint-save-exclusions').click();await page.locator('[data-maint-page="history"]').waitFor();await close();await page.locator('#preview-usage').click();await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===1);assert.match(await page.locator('.history-coverage').innerText(),/excluded by your settings/);await addMenu('#maintenance');await page.locator('[data-maint-page="history"]').click();await page.locator('[data-sample-open]').click();await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===2);assert.equal(await page.locator('[data-usage-text]').count(),2);
  });
  await checked('Maintenance keyboard return focus',async()=>{await addMenu('#maintenance');await page.waitForFunction(()=>document.querySelector('dialog.skill-dialog')?.open&&document.querySelector('#dialog-title')?.textContent==='Maintain library');assert.equal(await page.locator('#dialog-title').evaluate(e=>document.activeElement===e),true);await page.keyboard.press('Escape');await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.activeElement===document.querySelector('#add-skills-menu summary'));assert.equal(await page.locator('#add-skills-menu summary').evaluate(e=>document.activeElement===e),true);});
+ await checked('Map a backup to a registered library before restore',async()=>{
+  await page.locator('[data-manage-tab="installed"]').first().click();
+  const dir=fixture+'/skills/example-0-test';fs.mkdirSync(dir);fs.writeFileSync(dir+'/SKILL.md','---\nname: example-0-test\ndescription: Example\n---\nHello');
+  await page.waitForFunction(()=>skills.some(s=>s.id==='example-0-test'));
+  const backup=await api('/api/workbench',{op:'backup-export',ids:['example-0-test']});
+  await addMenu('#maintenance');await page.locator('[data-maint-page="backup"]').click();
+  await page.locator('#maint-backup-file').setInputFiles({name:'move.zip',mimeType:'application/zip',buffer:Buffer.from(backup.data,'base64')});
+  await page.locator('#maint-backup-preview').click();
+  const picker=page.locator('[data-map]');
+  const option=picker.locator('option').filter({hasText:'.cursor/skills'});
+  await picker.selectOption(await option.getAttribute('value'));
+  await page.locator('.source-path').filter({hasText:'.cursor/skills/'}).waitFor();
+  await page.locator('[data-restore-select]').check();await page.locator('#maint-restore').press('Enter');
+  await page.getByText('Restore results').waitFor();
+  assert.ok(fs.existsSync(fixture+'/.cursor/skills/example-0-test/SKILL.md'));await close();
+ });
  await checked('Archive and restore an agent copy by keyboard',async()=>{
   await page.locator('[data-manage-tab="installed"]').first().click();
   const row=page.locator('.library-name').filter({hasText:/Diagnosing bugs/i}).first();
