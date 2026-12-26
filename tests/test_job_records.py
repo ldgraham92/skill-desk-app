@@ -1,7 +1,5 @@
 """Offline job persistence and API recovery tests using synthetic data only."""
-import ast
 from copy import deepcopy
-import io
 import json
 from pathlib import Path
 import sys
@@ -9,7 +7,7 @@ import tempfile
 import time
 import unittest
 from unittest.mock import patch
-from urllib.parse import unquote, urlsplit
+from test_http import HttpFixture
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'src'))
@@ -17,13 +15,15 @@ from skilldesk.management import Manager
 from skilldesk.recommendations import Recommendations
 
 
-class JobRecordTests(unittest.TestCase):
+class JobRecordTests(HttpFixture):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name)
+        self.home = self.base
+        self.enterContext(patch.object(Path, 'home', return_value=self.home))
         self.manager = self.new_manager()
-        self.request = dict(provider='codex', target='codex', days=30, installed=['existing'],
+        self.job_request = dict(provider='codex', target='codex', days=30, installed=['existing'],
                             excerpts=[dict(id='prompt-3', text='PRIVATE_EXCERPT')])
         self.item = dict(skill='fixture:debug', reason='Useful.', firstStep='Check it.', evidence=['prompt-3'])
         self.output = dict(summary='Synthetic summary.', recommendations=[self.item], covered=[])
@@ -36,7 +36,7 @@ class JobRecordTests(unittest.TestCase):
         return manager
 
     def run_job(self, task, action='recommend'):
-        token = self.manager.job(action, self.request, task)['job']
+        token = self.manager.job(action, self.job_request, task)['job']
         deadline = time.monotonic()+3
         while self.manager.busy and time.monotonic() < deadline:
             time.sleep(.005)
@@ -44,24 +44,12 @@ class JobRecordTests(unittest.TestCase):
         return token
 
     def get(self, manager, token):
-        # Execute the actual HTTP method without starting the application/server.
-        tree = ast.parse((ROOT/'src/skilldesk/skill_desk.py').read_text())
-        serve = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'serve')
-        handler = next(n for n in serve.body if isinstance(n, ast.ClassDef) and n.name == 'Handler')
-        method = next(n for n in handler.body if isinstance(n, ast.FunctionDef) and n.name == 'do_GET')
-        namespace = dict(manager=manager, port=12345, json=json, time=time, unquote=unquote, urlsplit=urlsplit)
-        exec(compile(ast.Module(body=[method], type_ignores=[]), str(ROOT/'src/skilldesk/skill_desk.py'), 'exec'), namespace)
-        class Response:
-            headers = {'Host': '127.0.0.1:12345'}
-            path = '/api/jobs/'+token
-            wfile = io.BytesIO()
-            def send_response(self, status): self.status = status
-            def send_error(self, status): self.status = status
-            def send_header(self, *args): pass
-            def end_headers(self): pass
-        response = Response()
-        namespace['do_GET'](response)
-        return response.status, json.loads(response.wfile.getvalue()) if response.wfile.getvalue() else None
+        from skilldesk.skill_desk import Catalog
+        self.catalog = Catalog(self.base/'skills', self.base/'cache')
+        self.catalog.root.mkdir(exist_ok=True)
+        with self.start_server(manager):
+            status, body = self.request('/api/jobs/'+token)
+            return status, json.loads(body) if status==200 else None
 
     def test_validator_failures_keep_allowlisted_code_and_original_stage(self):
         base = deepcopy(self.output)
