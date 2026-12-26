@@ -422,6 +422,18 @@ const [url,fixture,out]=process.argv.slice(2);
   await page.locator('[data-maint-page="backup"]').press('Enter');
   await page.locator('#maint-backup-file').waitFor();await close();
  });
+ await checked('Escape returns to the same installed copy after inspecting details',async()=>{
+  await page.locator('[data-view=manage]').press('Enter');
+  await page.locator('[data-manage-tab=installed]').first().press('Enter');
+  await page.locator('#search').fill('');
+  const row=page.locator('.library-name').last();
+  await row.focus();
+  const id=await row.getAttribute('data-library-detail');
+  await row.press('Enter');await page.locator('dialog [data-remove]').waitFor();
+  await page.evaluate(()=>{window.dialogClosed=new Promise(resolve=>document.querySelector('dialog.skill-dialog').addEventListener('close',()=>resolve(),{once:true}));});
+  await page.keyboard.press('Escape');await page.evaluate(()=>window.dialogClosed);
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.libraryDetail||document.activeElement.id),id);
+ });
  await checked('No runtime or console errors',async()=>assert.deepEqual(errors,[]));
  }catch(error){fs.writeFileSync(out+'/failure.txt',await page.locator('body').innerText());await page.screenshot({animations:'disabled',path:out+'/failure.png'});throw error;}finally{fs.writeFileSync(out+'/checks.json',JSON.stringify({url,checks,errors},null,2));await browser.close();}
  console.log(JSON.stringify(checks));
