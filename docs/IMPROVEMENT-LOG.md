@@ -9,3 +9,9 @@ I opened Installed after adding a skill with a linked entry point. The sidebar w
 The list, search, name check, instruction viewer and optional creation guidance now resolve documents inside the real skill directory. The viewer rechecks on every read. A broken optional guide is omitted. I kept linked skill directories working and ruled out automatic deletion or rewriting of links.
 
 The HTTP regression now checks a 404, absence of the marker and retention of legitimate guidance. The 390 px browser run showed the repaired description in the list and details after I replaced only the link. The outside file stayed byte-identical. Catalog, import and HTTP checks passed. During review I included cyclic directory links in the error handling.
+
+## 2. Verify history scope before sharing a sample
+
+I chose the last seven days and all projects in For you, refreshed the sample by keyboard, read the scope and discarded the sample. At 390 px, the first field ended at x=140 while the next began at x=97. The timeframe and project selection ran into their neighbors even though the page had no horizontal scrollbar. The existing project flow also captured this in history-mobile.png.
+
+The controls now wrap using their usable width. The new browser check measures each pair of rectangles and verifies both selections. I reviewed the 390 px light and dark screenshots with about 200 entries. Each field has its own space, including the refresh action. I removed the conflicting smaller-screen rule and kept the labels and text size. Shortening the scope label could hide which projects are included.
