@@ -93,3 +93,25 @@ class RouteTests(unittest.TestCase):
   self.assertTrue((self.state/'archive/example/keep').exists())
   self.assertTrue((self.state/'baselines/example/keep').exists())
   self.assertTrue((folder/'SKILL.md').exists())
+ def test_check_all_tracked_skills_without_filling_preview_slots(self):
+  w=self.workbench()
+  for i in range(12):
+   f=self.root/f'skill-{i}';shutil.copytree(self.source,f)
+   self.m.registry[str(f)]=dict(upstream=dict(repo='https://github.com/a/b',commit='abc',path='.'),baseline=str(i),pin='abc' if not i else '')
+   shutil.copytree(f,self.state/'baselines'/str(i))
+  self.catalog.refresh()
+  def checkout(repo,ref,dest):
+   shutil.copytree(self.source,dest)
+   (dest/'notes.txt').write_bytes(b'new')
+   return 'def'
+  with patch('skilldesk.upstream.checkout',side_effect=checkout):
+   job=w.handle(dict(op='updates-status'))['job']
+   for _ in range(200):
+    if not self.m.busy:break
+    time.sleep(.02)
+   result=self.m.job_status(job)
+   self.assertEqual(result['status'],'complete',result)
+   statuses=[r['status'] for r in result['result']['workbenchResult']]
+   self.assertEqual(statuses.count('Update available'),11)
+   self.assertEqual(statuses.count('Pinned'),1)
+   self.assertFalse(self.m.upstream.previews)
