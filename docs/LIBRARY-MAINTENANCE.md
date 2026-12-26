@@ -1,6 +1,6 @@
 # Library maintenance
 
-Version 0.4 adds **Manage skills > Add skills > Maintain library**.
+Use **Manage skills → Installed** for organization and **Maintenance** for backup, storage and recovery.
 
 ## Updates and provenance
 
