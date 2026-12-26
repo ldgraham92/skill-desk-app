@@ -565,7 +565,9 @@ modal.addEventListener('change', async (e) => {
         e.target.value = '';
         return;
       }
-      $('#md-content').value = await file.text();
+      $('#md-content').value = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true }).decode(
+        await file.arrayBuffer(),
+      );
     }
   }
 });

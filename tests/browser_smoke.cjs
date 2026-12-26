@@ -188,6 +188,16 @@ const [url,fixture,out]=process.argv.slice(2);
   await page.locator('[data-manage-tab="for-you"]').first().click();await page.locator('#usage-provider').selectOption('codex');await page.locator('#preview-usage').click();await page.locator('#maint-save-sample').click();await addMenu('#maintenance');await page.locator('[data-maint-page="history"]').click();await page.locator('#maint-save-exclusions').waitFor();assert.equal(await page.locator('[data-sample-open]').count(),1);await page.locator('#maint-exclude-projects').fill(fixture+'/other');await page.locator('#maint-save-exclusions').click();await page.locator('[data-maint-page="history"]').waitFor();await close();await page.locator('#preview-usage').click();await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===1);assert.match(await page.locator('.history-coverage').innerText(),/excluded by your settings/);await addMenu('#maintenance');await page.locator('[data-maint-page="history"]').click();await page.locator('[data-sample-open]').click();await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===2);assert.equal(await page.locator('[data-usage-text]').count(),2);
  });
  await checked('Maintenance keyboard return focus',async()=>{await addMenu('#maintenance');await page.waitForFunction(()=>document.querySelector('dialog.skill-dialog')?.open&&document.querySelector('#dialog-title')?.textContent==='Maintain library');assert.equal(await page.locator('#dialog-title').evaluate(e=>document.activeElement===e),true);await page.keyboard.press('Escape');await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.activeElement===document.querySelector('#add-skills-menu summary'));assert.equal(await page.locator('#add-skills-menu summary').evaluate(e=>document.activeElement===e),true);});
+ await checked('Invalid metadata remains visible and BOM bytes survive discovery',async()=>{
+  await page.locator('[data-manage-tab="installed"]').first().click();
+  const dir=fixture+'/skills/attention';fs.mkdirSync(dir);fs.writeFileSync(dir+'/SKILL.md','broken');
+  const button=page.locator('[data-library-detail="attention"].library-name');
+  await button.filter({hasText:'Needs attention'}).press('Enter');
+  assert.match(await page.locator('#dialog-body').innerText(),/frontmatter/);await close();
+  fs.writeFileSync(dir+'/SKILL.md','\ufeff---\nname: attention\ndescription: Corrected\n---\nInstructions.');
+  await page.locator('.library-row').filter({hasText:'Corrected'}).waitFor();
+  assert.equal(fs.readFileSync(dir+'/SKILL.md','utf8').charCodeAt(0),65279);
+ });
  await checked('Choose a valid subset of a large mixed repository',async()=>{
   await page.locator('[data-manage-tab="installed"]').first().click();
   fs.writeFileSync(fixture+'/large-repo','1');

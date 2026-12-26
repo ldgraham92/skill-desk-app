@@ -28,6 +28,7 @@ KINDS = ['User Created', 'Repo Installed', 'Markdown Imported', 'Harness Copy', 
 
 
 def metadata(text):
+    text = text.removeprefix('\ufeff')
     match = re.match(r'^---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)', text, re.S)
     if not match:
         raise ValueError('SKILL.md needs YAML frontmatter with name and description. For ordinary Markdown, enter a name and description below or use Create.')
@@ -321,7 +322,7 @@ class Manager(DraftTools):
         text = data.get('content', '')
         if not isinstance(text, str) or not text.strip() or len(text) > 200_000:
             raise ValueError('Paste or select a Markdown file of up to 200 KB.')
-        if not text.lstrip().startswith('---'):
+        if not text.removeprefix('\ufeff').lstrip().startswith('---'):
             text = '---\n' + yaml.safe_dump(dict(name=data.get('name', ''), description=data.get('description', '')), sort_keys=False) + '---\n\n' + text
         with tempfile.TemporaryDirectory() as temp:
             p = Path(temp); (p / 'SKILL.md').write_text(text, encoding='utf-8')
@@ -422,7 +423,7 @@ class Manager(DraftTools):
             meta = metadata(output['skill_md'])
             if target_label in {'Claude Code','Cursor'} and data.get('explicit'):
                 meta['disable-model-invocation'] = True
-                body = re.split(r'(?m)^---\s*$', output['skill_md'], maxsplit=2)[2]
+                body = re.split(r'(?m)^\ufeff?---\s*$', output['skill_md'], maxsplit=2)[2]
                 (p/'SKILL.md').write_text('---\n'+yaml.safe_dump(meta, sort_keys=False)+'---\n'+body, encoding='utf-8')
             (p/'agents').mkdir()
             (p/'agents/openai.yaml').write_text(yaml.safe_dump({'policy': {'allow_implicit_invocation': not bool(data.get('explicit', False))}}), encoding='utf-8')
