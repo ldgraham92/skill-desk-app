@@ -33,3 +33,18 @@ class CatalogTests(unittest.TestCase):
                 self.assertNotEqual(scan(self.root)[0][0]['digest'], rows[0]['digest'])
                 self.catalog.refresh(False)
                 self.assertIn(name, ' '.join(self.catalog.rows[0]['notice']))
+
+    def test_links_only_expose_documents_inside_real_skill(self):
+        private = self.base/'private'
+        private.write_text('private', encoding='utf-8')
+        (self.skill/'x.txt').symlink_to(private)
+        (self.skill/'ok.md').symlink_to(self.file)
+        linked = self.base/'linked'
+        linked.mkdir()
+        (linked/'sample').symlink_to(self.skill, target_is_directory=True)
+        rows, errors = scan(linked)
+        self.assertFalse(errors)
+        self.assertEqual(set(rows[0]['docs']), {'ok.md', 'SKILL.md'})
+        self.file.unlink()
+        self.file.symlink_to(private)
+        self.assertFalse(scan(linked)[0])

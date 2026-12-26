@@ -90,15 +90,20 @@ def author_documents(folder):
     """Keep the author input bounded independently of discovery and change tracking."""
     docs, omitted, notes = {}, {}, []
     remaining = 400_000
+    root = folder.resolve(strict=True)
     paths = sorted(folder.rglob('*'))
     for path in sorted(paths, key=lambda p: p != folder/'SKILL.md'):
         if path.suffix.lower() not in {'.md', '.yaml', '.yml', '.json', '.txt'}:
             continue
         name = path.relative_to(folder).as_posix()
         try:
-            if not path.is_file():
+            target = path.resolve(strict=True)
+            if not target.is_relative_to(root):
+                notes.append(f'Excluded from AI descriptions: {name} (outside the skill).')
                 continue
-            with path.open('rb') as stream:
+            if not target.is_file():
+                continue
+            with target.open('rb') as stream:
                 raw = stream.read(200_001)
                 if len(raw) > 200_000:
                     digest = hashlib.sha256(raw)
@@ -118,7 +123,7 @@ def author_documents(folder):
                     except UnicodeDecodeError:
                         reason = 'invalid UTF-8'
                     omitted[name] = hashlib.sha256(raw).hexdigest()
-        except OSError:
+        except (OSError, RuntimeError):
             reason = 'unreadable'
             omitted[name] = None
         notes.append(f'Excluded from AI descriptions: {name} ({reason}).')
@@ -135,12 +140,16 @@ def scan(root):
         if folder.name.startswith('.') or not (folder / 'SKILL.md').is_file():
             continue
         try:
-            text = (folder / 'SKILL.md').read_text(encoding='utf-8')
+            real = folder.resolve(strict=True)
+            instructions = (real/'SKILL.md').resolve(strict=True)
+            if not instructions.is_relative_to(real):
+                raise ValueError('SKILL.md points outside its skill folder')
+            text = instructions.read_text(encoding='utf-8')
             front = re.match(r'^---\s*\n(.*?)\n---\s*(?:\n|$)', text, re.S)
             meta = yaml.safe_load(front.group(1)) if front else {}
             if not isinstance(meta, dict) or not isinstance(meta.get('name'), str) or not isinstance(meta.get('description'), str):
                 raise ValueError('SKILL.md needs name and description metadata')
-            docs, omitted, notes = author_documents(folder)
+            docs, omitted, notes = author_documents(real)
             try:
                 config = yaml.safe_load(docs.get('agents/openai.yaml', '')) or {}
                 disabled = config.get('policy', {}).get('allow_implicit_invocation') is False
@@ -154,7 +163,7 @@ def scan(root):
             digest = hashlib.sha256(payload.encode()).hexdigest()
             result.append(dict(id=folder.name, name=meta['name'], summary=meta['description'], explicit=explicit,
                                folder=str(folder), docs=docs, digest=digest, notes=notes))
-        except (OSError, ValueError, TypeError, AttributeError, yaml.YAMLError) as e:
+        except (OSError, RuntimeError, ValueError, TypeError, AttributeError, yaml.YAMLError) as e:
             errors.append(f'{folder.name}: {e}')
     return result, errors
 
