@@ -257,7 +257,7 @@ class Catalog:
                 key = s['folder'] + ':' + s['digest']
                 try: guidance = validate(cache[key]) if key in cache else None
                 except (ValueError, TypeError): guidance = None
-                row = dict(id=s['id'], name=s['name'], harnesses=s['harnesses'], installedHarnesses=sorted(availability[s['name']]), library=s['library'], managed=s['managed'], title=s['name'], category='Understand', summary=s['summary'],
+                row = dict(id=s['id'], name=s['name'], harnesses=s['harnesses'], installedHarnesses=sorted(availability[s['name']]), library=s['library'], managed=s['managed'], description=s['summary'], title=s['name'], category='Understand', summary=s['summary'],
                            when=[], notice=[], authored=bool(guidance), steps=[], limits=[], related=[],
                            prompt='$' + s['name'] + ' ', output='', keywords='', source='Global skill',
                            adaptation='Read from ' + s['folder'], sourceUrl='/instructions/' + s['id'],
@@ -404,7 +404,7 @@ def serve(catalog, port, generate, manager=None):
                         if not row['managed']:
                             record = manager.registry.get(str(Path(catalog.files[row['id']]).parent), {})
                             folder = Path(catalog.files[row['id']]).parent
-                            listing['installed'].append(dict(id=row['id'], name=row['name'], description=row['summary'], kind=record.get('kind', 'Existing'), source=record.get('source', row['library']), harnesses=row['harnesses'], project=projects.scope(row['library']),location=str(folder), error=row.get('error',''), fingerprint=fingerprint(folder), linked=folder.is_symlink(), defaultLibrary=False))
+                            listing['installed'].append(dict(id=row['id'], name=row['name'], description=row['description'], kind=record.get('kind', 'Existing'), source=record.get('source', row['library']), harnesses=row['harnesses'], project=projects.scope(row['library']),location=str(folder), error=row.get('error',''), fingerprint=fingerprint(folder), linked=folder.is_symlink(), defaultLibrary=False))
                 for item in listing['installed']:
                     extra = workbench.library.data['skills'].get(item['location'], {})
                     item.update(tags=extra.get('tags',[]), collections=extra.get('collections',[]))

@@ -188,6 +188,13 @@ const [url,fixture,out]=process.argv.slice(2);
   await page.locator('[data-manage-tab="for-you"]').first().click();await page.locator('#usage-provider').selectOption('codex');await page.locator('#preview-usage').click();await page.locator('#maint-save-sample').click();await page.locator('#maintenance').click();await page.locator('[data-maint-page="history"]').click();await page.locator('#maint-save-exclusions').waitFor();assert.equal(await page.locator('[data-sample-open]').count(),1);await page.locator('#maint-exclude-projects').fill(fixture+'/other');await page.locator('#maint-save-exclusions').click();await page.locator('[data-maint-page="history"]').waitFor();await close();await page.locator('#preview-usage').click();await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===1);assert.match(await page.locator('.history-coverage').innerText(),/excluded by your settings/);await page.locator('#maintenance').click();await page.locator('[data-maint-page="history"]').click();await page.locator('[data-sample-open]').click();await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===2);assert.equal(await page.locator('[data-usage-text]').count(),2);
  });
  await checked('Maintenance keyboard return focus',async()=>{await page.locator('#maintenance').click();await page.waitForFunction(()=>document.querySelector('dialog.skill-dialog')?.open&&document.querySelector('#dialog-title')?.textContent==='Maintain library');assert.equal(await page.locator('#dialog-title').evaluate(e=>document.activeElement===e),true);await page.keyboard.press('Escape');await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.activeElement===document.querySelector('#maintenance'));assert.equal(await page.locator('#maintenance').evaluate(e=>document.activeElement===e),true);});
+ await checked('Estimate installed context locally and open copy actions',async()=>{
+  await page.locator('[data-manage-tab=installed]').first().click();
+  await page.locator('#context-report').press('Enter');await page.locator('#context-agent').selectOption('codex');
+  assert.match(await page.locator('#context-sizes').innerText(),/estimated tokens/);
+  await page.locator('#context-sizes [data-library-detail]').first().press('Enter');
+  await page.locator('dialog [data-remove]').waitFor();await close();
+ });
  await checked('Review all files before syncing copies',async()=>{
   await page.locator('[data-manage-tab=installed]').first().click();
   for(const path of ['/skills/echo-test','/.claude/skills/echo-test']){
