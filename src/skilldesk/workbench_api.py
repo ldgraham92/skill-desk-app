@@ -147,7 +147,8 @@ class Workbench:
             'sample-delete': self._sample,
             'sample-open': self._sample,
         }
-        operation = operations.get(data.get('op'))
+        op = data.get('op')
+        operation = operations.get(op) if isinstance(op, str) else None
         if operation is None:
             raise ValueError('Unknown workbench action.')
         return operation(data)

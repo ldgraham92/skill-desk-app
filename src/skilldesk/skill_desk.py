@@ -661,68 +661,78 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
         catalog.refresh(generate=False)
         return result
 
+    # Read and authenticate the full envelope before taking any state lock.
+    # Actions validate their own fields or pass the payload to the domain validator.
+    from typing import NamedTuple, Callable
+    from contextlib import nullcontext
+
+    class Action(NamedTuple):
+        handler: Callable
+        limit: int = 350_000
+        independent: bool = False
+
     actions = {
-        'native-test-report': post_native_test_report,
-        'workbench': post_workbench,
-        'provider-models': post_provider_models,
-        'provider-test': post_provider_test,
-        'exit-finish': post_exit_finish,
-        'exit-review': post_exit_review,
-        'exit-choice': post_exit_choice,
-        'exit-poll': post_exit_poll,
-        'descriptions': post_descriptions,
-        'readiness': post_readiness,
-        'diagnostics': post_diagnostics,
-        'job-cancel': post_job_cancel,
-        'feedback-preview': post_feedback_preview,
-        'recommendation-choice': post_recommendation_choice,
-        'installation-rate': post_installation_rate,
-        'installation-undo': post_undo_installation,
-        'installation-undo-preview': post_undo_installation,
-        'project-notes': post_project_notes,
-        'project-add': post_register_project,
-        'project-remove': post_register_project,
-        'usage-deep-preview': post_preview_history,
-        'usage-preview': post_preview_history,
-        'usage-discard': post_usage_discard,
-        'recommend': post_recommend,
-        'preferences': post_preferences,
-        'provider': post_provider,
-        'nearby-start': post_nearby_start,
-        'nearby-status': post_nearby_status,
-        'nearby-stop': post_nearby_stop,
-        'nearby-probe': post_nearby_probe,
-        'nearby-decide': post_nearby_decide,
-        'nearby-send': post_nearby_send,
-        'package-export': post_package_export,
-        'collection-save': post_save_package,
-        'package-save': post_save_package,
-        'collection-preview': post_preview_package,
-        'nearby-preview': post_preview_package,
-        'package-preview': post_preview_package,
-        'draft-delete': post_draft_action,
-        'draft-edit': post_draft_action,
-        'draft-file': post_draft_action,
-        'draft-reopen': post_draft_action,
-        'draft-resume': post_draft_action,
-        'draft-revise': post_draft_action,
-        'draft-revision': post_draft_action,
-        'draft-save': post_draft_action,
-        'draft-validate': post_draft_action,
-        'saved-drafts': post_draft_action,
-        'copy-comparison': post_library_review,
-        'duplicate-preview': post_library_review,
-        'library-health': post_library_review,
-        'multi-copy-preview': post_library_review,
-        'copy-preview': post_copy_preview,
-        'create': post_create_or_import,
-        'import': post_create_or_import,
-        'archive': post_library_change,
-        'comparison': post_library_change,
-        'discard': post_library_change,
-        'install': post_library_change,
-        'replace': post_library_change,
-        'restore': post_library_change,
+        'native-test-report': Action(post_native_test_report),
+        'workbench': Action(post_workbench, limit=134_000_000),
+        'provider-models': Action(post_provider_models),
+        'provider-test': Action(post_provider_test),
+        'exit-finish': Action(post_exit_finish),
+        'exit-review': Action(post_exit_review),
+        'exit-choice': Action(post_exit_choice),
+        'exit-poll': Action(post_exit_poll),
+        'descriptions': Action(post_descriptions),
+        'readiness': Action(post_readiness, independent=True),
+        'diagnostics': Action(post_diagnostics, independent=True),
+        'job-cancel': Action(post_job_cancel, independent=True),
+        'feedback-preview': Action(post_feedback_preview, independent=True),
+        'recommendation-choice': Action(post_recommendation_choice),
+        'installation-rate': Action(post_installation_rate),
+        'installation-undo': Action(post_undo_installation),
+        'installation-undo-preview': Action(post_undo_installation),
+        'project-notes': Action(post_project_notes),
+        'project-add': Action(post_register_project),
+        'project-remove': Action(post_register_project),
+        'usage-deep-preview': Action(post_preview_history),
+        'usage-preview': Action(post_preview_history),
+        'usage-discard': Action(post_usage_discard),
+        'recommend': Action(post_recommend),
+        'preferences': Action(post_preferences),
+        'provider': Action(post_provider),
+        'nearby-start': Action(post_nearby_start),
+        'nearby-status': Action(post_nearby_status, independent=True),
+        'nearby-stop': Action(post_nearby_stop),
+        'nearby-probe': Action(post_nearby_probe, independent=True),
+        'nearby-decide': Action(post_nearby_decide),
+        'nearby-send': Action(post_nearby_send),
+        'package-export': Action(post_package_export),
+        'collection-save': Action(post_save_package),
+        'package-save': Action(post_save_package),
+        'collection-preview': Action(post_preview_package),
+        'nearby-preview': Action(post_preview_package),
+        'package-preview': Action(post_preview_package, limit=134_000_000),
+        'draft-delete': Action(post_draft_action),
+        'draft-edit': Action(post_draft_action, limit=600_000),
+        'draft-file': Action(post_draft_action),
+        'draft-reopen': Action(post_draft_action),
+        'draft-resume': Action(post_draft_action),
+        'draft-revise': Action(post_draft_action),
+        'draft-revision': Action(post_draft_action),
+        'draft-save': Action(post_draft_action),
+        'draft-validate': Action(post_draft_action, limit=600_000),
+        'saved-drafts': Action(post_draft_action),
+        'copy-comparison': Action(post_library_review),
+        'duplicate-preview': Action(post_library_review),
+        'library-health': Action(post_library_review),
+        'multi-copy-preview': Action(post_library_review),
+        'copy-preview': Action(post_copy_preview),
+        'create': Action(post_create_or_import),
+        'import': Action(post_create_or_import),
+        'archive': Action(post_library_change),
+        'comparison': Action(post_library_change),
+        'discard': Action(post_library_change),
+        'install': Action(post_library_change),
+        'replace': Action(post_library_change),
+        'restore': Action(post_library_change),
     }
 
     class Handler(BaseHTTPRequestHandler):
@@ -846,18 +856,14 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
                 if self.headers.get('Content-Type') != 'application/json':
                     self.json_reply(415, {'error': 'Expected JSON'}); return
                 length = int(self.headers.get('Content-Length', '0'))
-                limit = 134_000_000 if urlsplit(self.path).path in {'/api/package-preview','/api/workbench'} else 600000 if urlsplit(self.path).path in {'/api/draft-edit','/api/draft-validate'} else 350000
+                action = urlsplit(self.path).path.removeprefix('/api/')
+                route = actions.get(action)
+                limit = route.limit if route else 350_000
                 if length <= 0 or length > limit:
                     self.json_reply(413, {'error': 'Request exceeds the size limit.'}); return
                 payload = json.loads(self.rfile.read(length))
                 if not isinstance(payload, dict): raise ValueError('Expected an object.')
-                action = urlsplit(self.path).path.removeprefix('/api/')
-                from contextlib import nullcontext
-                # Serialize commits with update preparation. Slow probes and body
-                # reads don't own state and cannot commit after the gate closes.
-                independent = action in {'readiness', 'nearby-probe', 'nearby-status',
-                                         'diagnostics', 'feedback-preview', 'job-cancel'}
-                with nullcontext() if independent else getattr(manager, 'requests', manager.lock):
+                with nullcontext() if route and route.independent else manager.requests:
                     if action == 'update-prepare':
                         self.json_reply(200, UPDATE_GATE.prepare(manager)); return
                     if action == 'update-resume':
@@ -865,7 +871,7 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
                     with manager.lock:
                         if UPDATE_GATE.pending: raise ValueError('Skill-Desk is installing an app update. Please wait for the restart.')
                     if getattr(manager,'restoreRestartRequired',False):raise ValueError('Workspace settings were restored. Restart Skill-Desk before making further changes.')
-                    handler = actions.get(action)
+                    handler = route.handler if route else None
                     if action == 'native-test-report' and not (
                             os.environ.get('SKILL_DESK_TEST_MODE') == '1' and os.environ.get('SKILL_DESK_NATIVE_TEST_REPORT')):
                         handler = None

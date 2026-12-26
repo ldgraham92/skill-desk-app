@@ -196,6 +196,19 @@ class HttpTests(HttpFixture):
                 self.assertEqual(self.request(path,{},**{'Content-Length':'134000001'})[0],413)
                 self.assertEqual(self.request(path,{},**{'Content-Type':'text/plain'})[0],415)
 
+    def test_action_limits_and_invalid_fields(self):
+        for name, limit in (('preferences',350_000), ('draft-edit',600_000), ('draft-validate',600_000),
+                            ('workbench',134_000_000), ('package-preview',134_000_000)):
+            with self.subTest(name=name):
+                self.assertEqual(self.request('/api/'+name,{},**{'Content-Length':str(limit+1)})[0],413)
+        for name, data in [('workbench',dict(op=['archive'])), ('preferences',dict(theme='invalid')),
+                           ('archive',dict(id='absent')), ('nearby-decide',dict(accept='true')),
+                           ('project-add',dict(path='')), ('exit-choice',dict(choice='unknown'))]:
+            with self.subTest(name=name):
+                self.assertEqual(self.request('/api/'+name,data)[0],400)
+        self.assertEqual(self.request('/api/not-registered',{})[0],404)
+        self.assertFalse((self.manager.state/'preferences.json').exists())
+
     def test_request_authority_and_registration(self):
         repo = self.home/'repo'
         (repo/'.git').mkdir(parents=True)
