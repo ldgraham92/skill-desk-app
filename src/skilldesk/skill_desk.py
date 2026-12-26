@@ -339,6 +339,392 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
     recommendations = Recommendations(PROJECT, lambda name, prompt, schema: UPDATE_GATE.author(lambda p, s: AUTHOR.generate(p, s, provider=name, analysis=True), prompt, schema), experience=manager.experience)
     from .workbench_api import Workbench
     workbench=Workbench(manager,catalog,projects,recommendations)
+
+    def post_native_test_report(action, payload):
+        atomic_json(Path(os.environ['SKILL_DESK_NATIVE_TEST_REPORT']),payload)
+        result={'recorded':True}
+        return result
+
+    def post_workbench(action, payload):
+        if manager.busy and payload.get('op') not in {'overview','search'}:raise ValueError('Wait for the running job before changing the library.')
+        result=workbench.handle(payload)
+        if payload.get('op') not in {'overview','search'}: changed.set()
+        return result
+
+    def post_provider_models(action, payload):
+        from .opencode_support import models
+        from .providers import executable
+        cli=executable('opencode')
+        if not cli: raise ValueError('OpenCode is not installed.')
+        result=manager.job(action,payload,lambda data,progress: dict(modelList=models(cli)))
+        return result
+
+    def post_provider_test(action, payload):
+        return manager.job(action,payload,AUTHOR.test_connection)
+
+    def post_exit_finish(action, payload):
+        review = exits.review()
+        if review['running'] or review['drafts']: raise ValueError('Library work changed. Review again.')
+        result = exits.choose('quit')
+        return result
+
+    def post_exit_review(action, payload):
+        return exits.review()
+
+    def post_exit_choice(action, payload):
+        return exits.choose(payload.get('choice'))
+
+    def post_exit_poll(action, payload):
+        return dict(decision=exits.decision)
+
+    def post_descriptions(action, payload):
+        return descriptions.control(payload.get('action'))
+
+    def post_readiness(action, payload):
+        return {'agents':check_all()}
+
+    def post_diagnostics(action, payload):
+        return diagnostic_report(catalog,manager,projects,AUTHOR)
+
+    def post_job_cancel(action, payload):
+        return manager.cancel_job(payload)
+
+    def post_feedback_preview(action, payload):
+        return feedback_preview(payload)
+
+    def post_recommendation_choice(action, payload):
+        project=projects.get(payload['project']) if payload.get('project') else None
+        skill=next((dict(id=c['id']+':'+s['name'],name=s['name'],collection=c['id']) for c in bundled_collections.catalog(PROJECT) for s in c['skills'] if c['id']+':'+s['name']==payload.get('skill')),None)
+        if not skill:raise ValueError('Choose a skill from the bundled collections.')
+        result=manager.experience.choose(payload,skill,(project or {}).get('id',''))
+        return result
+
+    def post_installation_rate(action, payload):
+        return manager.experience.rate(payload)
+
+    def post_undo_installation(action, payload):
+        with manager.lock:
+            if manager.busy or manager.drafts:raise ValueError('Finish the current job or preview before undoing an installation.')
+            result=manager.undo_preview(payload) if action.endswith('preview') else manager.undo_install(payload)
+        if action=='installation-undo':catalog.refresh(generate=False)
+        return result
+
+    def post_project_notes(action, payload):
+        return projects.notes(payload)
+
+    def post_register_project(action, payload):
+        if manager.busy or manager.drafts: raise ValueError('Finish the current job or preview before changing projects.')
+        result = projects.add(payload) if action=='project-add' else projects.remove(payload.get('id'))
+        catalog.roots = list(dict.fromkeys(global_roots + projects.roots()))
+        changed.set()
+        catalog.refresh(generate=False)
+        return result
+
+    def post_preview_history(action, payload):
+        project = projects.get(payload['project']) if payload.get('project') else None
+        if project: project_destination(project['path'],payload.get('target'))
+        request=dict(payload,project=project,registeredProjects=projects.listing(),exclusions=workbench.history.value)
+        result = manager.job('usage-deep-preview',request,lambda data,progress: recommendations.preview(dict(data,deep=True))) if action=='usage-deep-preview' else recommendations.preview(request)
+        return result
+
+    def post_usage_discard(action, payload):
+        recommendations.previews.clear()
+        result = {'discarded': True}
+        return result
+
+    def post_recommend(action, payload):
+        with catalog.lock: installed = [dict(name=r['name'], description=r['summary'], harnesses=list(r['harnesses']), project=projects.scope(r['library'])) for r in catalog.rows]
+        request = recommendations.prepare(payload, installed)
+        result = manager.job('recommend', dict(request,requestId=payload.get('requestId')), recommendations.run)
+        return result
+
+    def post_preferences(action, payload):
+        preferences = read_preferences()
+        if 'saved' in payload:
+            saved = payload['saved']
+            if not isinstance(saved, list) or len(saved)>10000 or not all(isinstance(x,str) and len(x)<=200 for x in saved): raise ValueError('Invalid favorites list.')
+            preferences['saved'] = saved
+        if 'theme' in payload:
+            if payload['theme'] not in ('dark', 'light'): raise ValueError('Invalid theme.')
+            preferences['theme'] = payload['theme']
+        if 'walkthrough' in payload:
+            if payload['walkthrough'] != 1: raise ValueError('Invalid walkthrough version.')
+            preferences['walkthrough'] = 1
+        if 'whatsNew' in payload:
+            if payload['whatsNew'] != VERSION:raise ValueError('Invalid release version.')
+            preferences['whatsNew'] = VERSION
+        if not payload or set(payload) - {'saved', 'theme', 'walkthrough', 'whatsNew'}: raise ValueError('Unknown preference.')
+        temp = preferences_path.with_suffix('.tmp')
+        temp.write_text(json.dumps(preferences), encoding='utf-8')
+        temp.replace(preferences_path)
+        result = preferences
+        return result
+
+    def post_provider(action, payload):
+        with manager.lock:
+            if manager.busy: raise ValueError('Wait for the current create/import job to finish before changing providers.')
+            result = AUTHOR.select(payload.get('provider'),payload.get('model'))
+        return result
+
+    def post_nearby_start(action, payload):
+        if manager.busy or manager.drafts: raise ValueError('Finish the skill job or preview before sharing.')
+        result = manager.nearby.start(payload.get('mode'))
+        return result
+
+    def post_nearby_status(action, payload):
+        return manager.nearby.session.snapshot() if manager.nearby.active else {'active': False}
+
+    def post_nearby_stop(action, payload):
+        return manager.nearby.stop()
+
+    def post_nearby_probe(action, payload):
+        return manager.nearby.current().probe(payload.get('address'))
+
+    def post_nearby_decide(action, payload):
+        if type(payload.get('accept')) != bool: raise ValueError('Choose Accept or Reject.')
+        result = manager.nearby.current().decide(payload.get('id'), payload['accept'])
+        return result
+
+    def post_nearby_send(action, payload):
+        package = getattr(manager, 'package_exports', {}).get(payload.get('export'))
+        if not package: raise ValueError('Export expired. Prepare it again.')
+        result = manager.nearby.current().send(payload.get('peer'), payload.get('pin'), payload.get('confirmed'), package)
+        return result
+
+    def post_package_export(action, payload):
+        ids = payload.get('ids')
+        if not isinstance(ids, list) or not ids or len(ids) > 500 or not all(isinstance(x, str) for x in ids) or len(set(ids)) != len(ids): raise ValueError('Select up to 500 unique skills.')
+        entries = []
+        with catalog.lock:
+            for skill_id in ids:
+                row = next((r for r in catalog.rows if r['id'] == skill_id), None)
+                file = catalog.files.get(skill_id)
+                if not row or not file: raise ValueError('A selected skill is unavailable. Refresh and retry.')
+                entries.append(dict(folder=Path(file).parent, harnesses=row['harnesses']))
+        package = export_package(entries)
+        exports = getattr(manager, 'package_exports', {})
+        exports.clear()  # Keep only the latest reviewed export in memory.
+        export_id = secrets.token_hex(16)
+        exports[export_id] = package
+        manager.package_exports = exports
+        result = {k: v for k, v in package.items() if k != 'data'}
+        result['export'] = export_id
+        return result
+
+    def post_save_package(action, payload):
+        package = bundled_collections.package(PROJECT, payload.get('collection')) if action == 'collection-save' else getattr(manager, 'package_exports', {}).get(payload.get('export'))
+        if not package: raise ValueError('Export expired. Prepare it again.')
+        import base64
+        downloads = Path.home()/'Downloads'
+        downloads.mkdir(parents=True, exist_ok=True)
+        destination = downloads/((package.get('filename', 'skills.skilldesk.zip').removesuffix('.skilldesk.zip'))+'-'+time.strftime('%Y%m%d-%H%M%S')+'-'+secrets.token_hex(3)+'.skilldesk.zip')
+        with destination.open('xb') as output: output.write(base64.b64decode(package['data']))
+        if action == 'package-save': manager.package_exports.clear()
+        result = {'path': str(destination)}
+        return result
+
+    def post_preview_package(action, payload):
+        if manager.busy or len(manager.drafts) >= 20: raise ValueError('Finish the current job or discard previews first.')
+        target = payload.get('target', 'shared')
+        if target not in {'shared', *AGENT_LABELS}: raise ValueError('Choose an installation provider.')
+        target_root = manager.root if target == 'shared' else personal_root(target)
+        project = projects.get(payload['project']) if payload.get('project') else None
+        if project: target_root = project_destination(project['path'],target)
+        conflict_roots = [target_root] if project else discovery_roots()[:2] if target=='codex' else [target_root]
+        if action == 'nearby-preview':
+            import base64
+            received = manager.nearby.current().received
+            if received is None: raise ValueError('No completed package to review.')
+            payload = dict(payload, data=base64.b64encode(received).decode('ascii'))
+        if action == 'collection-preview':
+            collection = bundled_collections.package(PROJECT, payload.get('collection'))
+            payload = dict(payload, data=collection['data'])
+        result = import_package(manager, payload, target_root, conflict_roots, selected_names=payload.get('names') if action == 'collection-preview' else None)
+        if action == 'collection-preview':
+            manager.drafts[result['draft']]['source'] = result['source'] = collection['source']
+        if action == 'nearby-preview': manager.nearby.stop()
+        if project:
+            manager.drafts[result['draft']]['project_path'] = project['path']
+            manager.drafts[result['draft']]['target_agent'] = target
+        result['destination'] = str(target_root)
+        result['target'] = target
+        result['project'] = project
+        return result
+
+    def post_draft_action(action, payload):
+        if manager.busy: raise ValueError('Wait for the current job before changing drafts.')
+        if action=='draft-revise': result=manager.job(action,payload,manager.revise_draft)
+        elif action=='draft-edit': result=manager.edit_draft(payload)
+        elif action=='draft-validate':
+            try: result=manager.edit_draft(payload,validate_only=True)
+            except (ValueError,yaml.YAMLError) as error: result=dict(valid=False,message=str(error))
+        elif action=='draft-file': result=manager.preview_file(payload)
+        elif action=='draft-revision': result=manager.revision(payload)
+        elif action=='draft-save': result=manager.save_draft(payload)
+        elif action=='saved-drafts': result={'drafts':manager.saved_drafts(),'previews':[manager.describe_draft(token) for token in manager.drafts]}
+        elif action=='draft-resume': result=manager.describe_draft(payload['draft'])
+        elif action=='draft-delete': result=manager.delete_saved_draft(payload)
+        else: result=manager.reopen_draft(payload,set(catalog.roots)|{personal_root(a) for a in AGENT_LABELS})
+        return result
+
+    def post_library_review(action, payload):
+        from .library_review import health,compare
+        with catalog.lock:
+            rows=list(catalog.rows);files=dict(catalog.files)
+        if action=='library-health':
+            entries=[]
+            for root in catalog.roots:
+                if root.is_dir():
+                    entries.extend(dict(name=folder.name,folder=str(folder)) for folder in root.iterdir() if not folder.name.startswith('.') and (folder/'SKILL.md').is_file())
+            result=manager.job(action,payload,lambda data,progress: dict(libraryHealth=health(entries,projects.listing())))
+        elif action=='copy-comparison':
+            if payload.get('left') not in files or payload.get('right') not in files: raise ValueError('A selected copy is unavailable.')
+            result=compare(Path(files[payload['left']]).parent,Path(files[payload['right']]).parent)
+        else:
+            if manager.busy or len(manager.drafts)>=16: raise ValueError('Finish the current job or discard previews first.')
+            file=files.get(payload.get('id'))
+            if not file: raise ValueError('The source skill is unavailable.')
+            project=projects.get(payload['project']) if payload.get('project') else None
+            targets=payload.get('targets') if action=='multi-copy-preview' else [payload.get('target')]
+            if not isinstance(targets,list) or not 1<=len(targets)<=4 or any(not isinstance(t,str) or t not in AGENT_LABELS for t in targets) or len(set(targets))!=len(targets): raise ValueError('Choose up to four unique agents.')
+            previews=[]
+            try:
+                for target in targets:
+                    root=project_destination(project['path'],target) if project else personal_root(target)
+                    prepared=manager.duplicate_skill(Path(file).parent,payload,root) if action=='duplicate-preview' else manager.stage([Path(file).parent], 'Harness Copy', 'Copied from '+str(Path(file).parent),root,[root])
+                    previews.append(prepared)
+                    draft=manager.drafts[prepared['draft']];draft['target_agent']=target
+                    if project: draft['project_path']=project['path']
+                    draft['presentation']=dict(target=target,project=project)
+                    prepared.update(target=target,project=project)
+            except BaseException:
+                for preview in previews: manager.discard(preview)
+                raise
+            result=previews[0] if action=='duplicate-preview' else dict(previews=previews)
+        return result
+
+    def post_copy_preview(action, payload):
+        with manager.lock:
+            if manager.busy or len(manager.drafts) >= 20: raise ValueError('Finish the current job or discard unused previews first.')
+        target = payload.get('target')
+        if target not in AGENT_LABELS: raise ValueError('Choose a supported agent.')
+        with catalog.lock:
+            row = next((r for r in catalog.rows if r['id'] == payload.get('id')), None)
+            file = catalog.files.get(payload.get('id'))
+        if not row or not file: raise ValueError('Skill no longer available. Refresh and retry.')
+        project = projects.get(payload['project']) if payload.get('project') else None
+        if not project and target in row['installedHarnesses']: raise ValueError('A skill with this name is already installed for that harness.')
+        roots = discovery_roots()
+        target_root = personal_root(target)
+        if project: target_root = project_destination(project['path'],target)
+        result = manager.stage([Path(file).parent.resolve()], 'Harness Copy', 'Copied from '+str(Path(file).parent), target_root=target_root, conflict_roots=[target_root] if project else roots[:2] if target == 'codex' else [target_root])
+        result['targetHarness'] = target
+        result.update(target=target,project=project,destination=str(target_root))
+        manager.drafts[result['draft']]['presentation']=dict(target=target,project=project)
+        if project: manager.drafts[result['draft']].update(project_path=project['path'],target_agent=target)
+        return result
+
+    def post_create_or_import(action, payload):
+        project = projects.get(payload['project']) if payload.get('project') else None
+        target=payload.get('target')
+        if not project and (not target or target=='shared'): result = manager.job(action, dict(payload,target=native_agent(manager.root)))
+        else:
+            if target not in AGENT_LABELS: raise ValueError('Choose a supported destination agent.')
+            target_root = project_destination(project['path'],target) if project else personal_root(target)
+            def project_job(data,progress):
+                prepared = manager.create(data,progress) if action=='create' else manager.prepare(data,progress)
+                if 'choices' in prepared: return prepared
+                with manager.lock:
+                    draft=manager.drafts[prepared['draft']]
+                    draft.update(target_root=target_root,conflict_roots=[target_root],target_agent=target,presentation=dict(target=target,project=project))
+                    if project: draft['project_path']=project['path']
+                    for item in prepared['candidates']:
+                        item['conflict']=manager.conflict(item['name'],target_root,[target_root])
+                        existing=target_root/item['name']
+                        item['canCompare']=(existing/'SKILL.md').is_file() and not existing.is_symlink()
+                return dict(prepared,target=target,project=project,destination=str(target_root),discoverableBy=compatible_agents(target_root))
+            result = manager.job(action,payload,project_job)
+        return result
+
+    def post_library_change(action, payload):
+        if action == 'archive':
+            result = workbench.archive(workbench.entry(payload.get('id')), payload.get('fingerprint'))
+        elif action == 'restore':
+            result = manager.restore(payload, allowed_roots=workbench.registered_roots())
+        else:
+            result = getattr(manager, action)(payload)
+        if action in {'install','replace'} and result.get('root'):
+            destination_root = Path(result['root'])
+            if destination_root not in catalog.roots: catalog.roots.append(destination_root)
+            changed.set()
+            if not projects.scope(destination_root) and destination_root not in global_roots: global_roots.append(destination_root)
+        catalog.refresh(generate=False)
+        return result
+
+    actions = {
+        'native-test-report': post_native_test_report,
+        'workbench': post_workbench,
+        'provider-models': post_provider_models,
+        'provider-test': post_provider_test,
+        'exit-finish': post_exit_finish,
+        'exit-review': post_exit_review,
+        'exit-choice': post_exit_choice,
+        'exit-poll': post_exit_poll,
+        'descriptions': post_descriptions,
+        'readiness': post_readiness,
+        'diagnostics': post_diagnostics,
+        'job-cancel': post_job_cancel,
+        'feedback-preview': post_feedback_preview,
+        'recommendation-choice': post_recommendation_choice,
+        'installation-rate': post_installation_rate,
+        'installation-undo': post_undo_installation,
+        'installation-undo-preview': post_undo_installation,
+        'project-notes': post_project_notes,
+        'project-add': post_register_project,
+        'project-remove': post_register_project,
+        'usage-deep-preview': post_preview_history,
+        'usage-preview': post_preview_history,
+        'usage-discard': post_usage_discard,
+        'recommend': post_recommend,
+        'preferences': post_preferences,
+        'provider': post_provider,
+        'nearby-start': post_nearby_start,
+        'nearby-status': post_nearby_status,
+        'nearby-stop': post_nearby_stop,
+        'nearby-probe': post_nearby_probe,
+        'nearby-decide': post_nearby_decide,
+        'nearby-send': post_nearby_send,
+        'package-export': post_package_export,
+        'collection-save': post_save_package,
+        'package-save': post_save_package,
+        'collection-preview': post_preview_package,
+        'nearby-preview': post_preview_package,
+        'package-preview': post_preview_package,
+        'draft-delete': post_draft_action,
+        'draft-edit': post_draft_action,
+        'draft-file': post_draft_action,
+        'draft-reopen': post_draft_action,
+        'draft-resume': post_draft_action,
+        'draft-revise': post_draft_action,
+        'draft-revision': post_draft_action,
+        'draft-save': post_draft_action,
+        'draft-validate': post_draft_action,
+        'saved-drafts': post_draft_action,
+        'copy-comparison': post_library_review,
+        'duplicate-preview': post_library_review,
+        'library-health': post_library_review,
+        'multi-copy-preview': post_library_review,
+        'copy-preview': post_copy_preview,
+        'create': post_create_or_import,
+        'import': post_create_or_import,
+        'archive': post_library_change,
+        'comparison': post_library_change,
+        'discard': post_library_change,
+        'install': post_library_change,
+        'replace': post_library_change,
+        'restore': post_library_change,
+    }
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             port = self.server.server_port
@@ -479,256 +865,13 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
                     with manager.lock:
                         if UPDATE_GATE.pending: raise ValueError('Skill-Desk is installing an app update. Please wait for the restart.')
                     if getattr(manager,'restoreRestartRequired',False):raise ValueError('Workspace settings were restored. Restart Skill-Desk before making further changes.')
-                    if action=='native-test-report' and os.environ.get('SKILL_DESK_TEST_MODE')=='1' and os.environ.get('SKILL_DESK_NATIVE_TEST_REPORT'):
-                        atomic_json(Path(os.environ['SKILL_DESK_NATIVE_TEST_REPORT']),payload)
-                        result={'recorded':True}
-                    elif action == 'workbench':
-                        if manager.busy and payload.get('op') not in {'overview','search'}:raise ValueError('Wait for the running job before changing the library.')
-                        result=workbench.handle(payload)
-                        if payload.get('op') not in {'overview','search'}: changed.set()
-                    elif action == 'provider-models':
-                        from .opencode_support import models
-                        from .providers import executable
-                        cli=executable('opencode')
-                        if not cli: raise ValueError('OpenCode is not installed.')
-                        result=manager.job(action,payload,lambda data,progress: dict(modelList=models(cli)))
-                    elif action == 'provider-test': result=manager.job(action,payload,AUTHOR.test_connection)
-                    elif action == 'exit-finish':
-                        review = exits.review()
-                        if review['running'] or review['drafts']: raise ValueError('Library work changed. Review again.')
-                        result = exits.choose('quit')
-                    elif action == 'exit-review': result = exits.review()
-                    elif action == 'exit-choice': result = exits.choose(payload.get('choice'))
-                    elif action == 'exit-poll': result = dict(decision=exits.decision)
-                    elif action == 'descriptions': result = descriptions.control(payload.get('action'))
-                    elif action == 'readiness': result = {'agents':check_all()}
-                    elif action == 'diagnostics': result = diagnostic_report(catalog,manager,projects,AUTHOR)
-                    elif action == 'job-cancel': result = manager.cancel_job(payload)
-                    elif action == 'feedback-preview': result = feedback_preview(payload)
-                    elif action == 'recommendation-choice':
-                        project=projects.get(payload['project']) if payload.get('project') else None
-                        skill=next((dict(id=c['id']+':'+s['name'],name=s['name'],collection=c['id']) for c in bundled_collections.catalog(PROJECT) for s in c['skills'] if c['id']+':'+s['name']==payload.get('skill')),None)
-                        if not skill:raise ValueError('Choose a skill from the bundled collections.')
-                        result=manager.experience.choose(payload,skill,(project or {}).get('id',''))
-                    elif action == 'installation-rate': result=manager.experience.rate(payload)
-                    elif action in {'installation-undo-preview','installation-undo'}:
-                        with manager.lock:
-                            if manager.busy or manager.drafts:raise ValueError('Finish the current job or preview before undoing an installation.')
-                            result=manager.undo_preview(payload) if action.endswith('preview') else manager.undo_install(payload)
-                        if action=='installation-undo':catalog.refresh(generate=False)
-                    elif action == 'project-notes': result=projects.notes(payload)
-                    elif action in {'project-add','project-remove'}:
-                        if manager.busy or manager.drafts: raise ValueError('Finish the current job or preview before changing projects.')
-                        result = projects.add(payload) if action=='project-add' else projects.remove(payload.get('id'))
-                        catalog.roots = list(dict.fromkeys(global_roots + projects.roots()))
-                        changed.set()
-                        catalog.refresh(generate=False)
-                    elif action in {'usage-preview','usage-deep-preview'}:
-                        project = projects.get(payload['project']) if payload.get('project') else None
-                        if project: project_destination(project['path'],payload.get('target'))
-                        request=dict(payload,project=project,registeredProjects=projects.listing(),exclusions=workbench.history.value)
-                        result = manager.job('usage-deep-preview',request,lambda data,progress: recommendations.preview(dict(data,deep=True))) if action=='usage-deep-preview' else recommendations.preview(request)
-                    elif action == 'usage-discard':
-                        recommendations.previews.clear()
-                        result = {'discarded': True}
-                    elif action == 'recommend':
-                        with catalog.lock: installed = [dict(name=r['name'], description=r['summary'], harnesses=list(r['harnesses']), project=projects.scope(r['library'])) for r in catalog.rows]
-                        request = recommendations.prepare(payload, installed)
-                        result = manager.job('recommend', dict(request,requestId=payload.get('requestId')), recommendations.run)
-                    elif action == 'preferences':
-                        preferences = read_preferences()
-                        if 'saved' in payload:
-                            saved = payload['saved']
-                            if not isinstance(saved, list) or len(saved)>10000 or not all(isinstance(x,str) and len(x)<=200 for x in saved): raise ValueError('Invalid favorites list.')
-                            preferences['saved'] = saved
-                        if 'theme' in payload:
-                            if payload['theme'] not in ('dark', 'light'): raise ValueError('Invalid theme.')
-                            preferences['theme'] = payload['theme']
-                        if 'walkthrough' in payload:
-                            if payload['walkthrough'] != 1: raise ValueError('Invalid walkthrough version.')
-                            preferences['walkthrough'] = 1
-                        if 'whatsNew' in payload:
-                            if payload['whatsNew'] != VERSION:raise ValueError('Invalid release version.')
-                            preferences['whatsNew'] = VERSION
-                        if not payload or set(payload) - {'saved', 'theme', 'walkthrough', 'whatsNew'}: raise ValueError('Unknown preference.')
-                        temp = preferences_path.with_suffix('.tmp')
-                        temp.write_text(json.dumps(preferences), encoding='utf-8')
-                        temp.replace(preferences_path)
-                        result = preferences
-                    elif action == 'provider':
-                        with manager.lock:
-                            if manager.busy: raise ValueError('Wait for the current create/import job to finish before changing providers.')
-                            result = AUTHOR.select(payload.get('provider'),payload.get('model'))
-                    elif action == 'nearby-start':
-                        if manager.busy or manager.drafts: raise ValueError('Finish the skill job or preview before sharing.')
-                        result = manager.nearby.start(payload.get('mode'))
-                    elif action == 'nearby-status':
-                        result = manager.nearby.session.snapshot() if manager.nearby.active else {'active': False}
-                    elif action == 'nearby-stop': result = manager.nearby.stop()
-                    elif action == 'nearby-probe': result = manager.nearby.current().probe(payload.get('address'))
-                    elif action == 'nearby-decide':
-                        if type(payload.get('accept')) != bool: raise ValueError('Choose Accept or Reject.')
-                        result = manager.nearby.current().decide(payload.get('id'), payload['accept'])
-                    elif action == 'nearby-send':
-                        package = getattr(manager, 'package_exports', {}).get(payload.get('export'))
-                        if not package: raise ValueError('Export expired. Prepare it again.')
-                        result = manager.nearby.current().send(payload.get('peer'), payload.get('pin'), payload.get('confirmed'), package)
-                    elif action == 'package-export':
-                        ids = payload.get('ids')
-                        if not isinstance(ids, list) or not ids or len(ids) > 500 or not all(isinstance(x, str) for x in ids) or len(set(ids)) != len(ids): raise ValueError('Select up to 500 unique skills.')
-                        entries = []
-                        with catalog.lock:
-                            for skill_id in ids:
-                                row = next((r for r in catalog.rows if r['id'] == skill_id), None)
-                                file = catalog.files.get(skill_id)
-                                if not row or not file: raise ValueError('A selected skill is unavailable. Refresh and retry.')
-                                entries.append(dict(folder=Path(file).parent, harnesses=row['harnesses']))
-                        package = export_package(entries)
-                        exports = getattr(manager, 'package_exports', {})
-                        exports.clear()  # Keep only the latest reviewed export in memory.
-                        export_id = secrets.token_hex(16)
-                        exports[export_id] = package
-                        manager.package_exports = exports
-                        result = {k: v for k, v in package.items() if k != 'data'}
-                        result['export'] = export_id
-                    elif action in {'package-save', 'collection-save'}:
-                        package = bundled_collections.package(PROJECT, payload.get('collection')) if action == 'collection-save' else getattr(manager, 'package_exports', {}).get(payload.get('export'))
-                        if not package: raise ValueError('Export expired. Prepare it again.')
-                        import base64
-                        downloads = Path.home()/'Downloads'
-                        downloads.mkdir(parents=True, exist_ok=True)
-                        destination = downloads/((package.get('filename', 'skills.skilldesk.zip').removesuffix('.skilldesk.zip'))+'-'+time.strftime('%Y%m%d-%H%M%S')+'-'+secrets.token_hex(3)+'.skilldesk.zip')
-                        with destination.open('xb') as output: output.write(base64.b64decode(package['data']))
-                        if action == 'package-save': manager.package_exports.clear()
-                        result = {'path': str(destination)}
-                    elif action in {'package-preview', 'nearby-preview', 'collection-preview'}:
-                        if manager.busy or len(manager.drafts) >= 20: raise ValueError('Finish the current job or discard previews first.')
-                        target = payload.get('target', 'shared')
-                        if target not in {'shared', *AGENT_LABELS}: raise ValueError('Choose an installation provider.')
-                        target_root = manager.root if target == 'shared' else personal_root(target)
-                        project = projects.get(payload['project']) if payload.get('project') else None
-                        if project: target_root = project_destination(project['path'],target)
-                        conflict_roots = [target_root] if project else discovery_roots()[:2] if target=='codex' else [target_root]
-                        if action == 'nearby-preview':
-                            import base64
-                            received = manager.nearby.current().received
-                            if received is None: raise ValueError('No completed package to review.')
-                            payload = dict(payload, data=base64.b64encode(received).decode('ascii'))
-                        if action == 'collection-preview':
-                            collection = bundled_collections.package(PROJECT, payload.get('collection'))
-                            payload = dict(payload, data=collection['data'])
-                        result = import_package(manager, payload, target_root, conflict_roots, selected_names=payload.get('names') if action == 'collection-preview' else None)
-                        if action == 'collection-preview':
-                            manager.drafts[result['draft']]['source'] = result['source'] = collection['source']
-                        if action == 'nearby-preview': manager.nearby.stop()
-                        if project:
-                            manager.drafts[result['draft']]['project_path'] = project['path']
-                            manager.drafts[result['draft']]['target_agent'] = target
-                        result['destination'] = str(target_root)
-                        result['target'] = target
-                        result['project'] = project
-                    elif action in {'draft-edit','draft-validate','draft-file','draft-revision','draft-save','draft-revise','saved-drafts','draft-reopen','draft-delete','draft-resume'}:
-                        if manager.busy: raise ValueError('Wait for the current job before changing drafts.')
-                        if action=='draft-revise': result=manager.job(action,payload,manager.revise_draft)
-                        elif action=='draft-edit': result=manager.edit_draft(payload)
-                        elif action=='draft-validate':
-                            try: result=manager.edit_draft(payload,validate_only=True)
-                            except (ValueError,yaml.YAMLError) as error: result=dict(valid=False,message=str(error))
-                        elif action=='draft-file': result=manager.preview_file(payload)
-                        elif action=='draft-revision': result=manager.revision(payload)
-                        elif action=='draft-save': result=manager.save_draft(payload)
-                        elif action=='saved-drafts': result={'drafts':manager.saved_drafts(),'previews':[manager.describe_draft(token) for token in manager.drafts]}
-                        elif action=='draft-resume': result=manager.describe_draft(payload['draft'])
-                        elif action=='draft-delete': result=manager.delete_saved_draft(payload)
-                        else: result=manager.reopen_draft(payload,set(catalog.roots)|{personal_root(a) for a in AGENT_LABELS})
-                    elif action in {'library-health','copy-comparison','duplicate-preview','multi-copy-preview'}:
-                        from .library_review import health,compare
-                        with catalog.lock:
-                            rows=list(catalog.rows);files=dict(catalog.files)
-                        if action=='library-health':
-                            entries=[]
-                            for root in catalog.roots:
-                                if root.is_dir():
-                                    entries.extend(dict(name=folder.name,folder=str(folder)) for folder in root.iterdir() if not folder.name.startswith('.') and (folder/'SKILL.md').is_file())
-                            result=manager.job(action,payload,lambda data,progress: dict(libraryHealth=health(entries,projects.listing())))
-                        elif action=='copy-comparison':
-                            if payload.get('left') not in files or payload.get('right') not in files: raise ValueError('A selected copy is unavailable.')
-                            result=compare(Path(files[payload['left']]).parent,Path(files[payload['right']]).parent)
-                        else:
-                            if manager.busy or len(manager.drafts)>=16: raise ValueError('Finish the current job or discard previews first.')
-                            file=files.get(payload.get('id'))
-                            if not file: raise ValueError('The source skill is unavailable.')
-                            project=projects.get(payload['project']) if payload.get('project') else None
-                            targets=payload.get('targets') if action=='multi-copy-preview' else [payload.get('target')]
-                            if not isinstance(targets,list) or not 1<=len(targets)<=4 or any(not isinstance(t,str) or t not in AGENT_LABELS for t in targets) or len(set(targets))!=len(targets): raise ValueError('Choose up to four unique agents.')
-                            previews=[]
-                            try:
-                                for target in targets:
-                                    root=project_destination(project['path'],target) if project else personal_root(target)
-                                    prepared=manager.duplicate_skill(Path(file).parent,payload,root) if action=='duplicate-preview' else manager.stage([Path(file).parent], 'Harness Copy', 'Copied from '+str(Path(file).parent),root,[root])
-                                    previews.append(prepared)
-                                    draft=manager.drafts[prepared['draft']];draft['target_agent']=target
-                                    if project: draft['project_path']=project['path']
-                                    draft['presentation']=dict(target=target,project=project)
-                                    prepared.update(target=target,project=project)
-                            except BaseException:
-                                for preview in previews: manager.discard(preview)
-                                raise
-                            result=previews[0] if action=='duplicate-preview' else dict(previews=previews)
-                    elif action == 'copy-preview':
-                        with manager.lock:
-                            if manager.busy or len(manager.drafts) >= 20: raise ValueError('Finish the current job or discard unused previews first.')
-                        target = payload.get('target')
-                        if target not in AGENT_LABELS: raise ValueError('Choose a supported agent.')
-                        with catalog.lock:
-                            row = next((r for r in catalog.rows if r['id'] == payload.get('id')), None)
-                            file = catalog.files.get(payload.get('id'))
-                        if not row or not file: raise ValueError('Skill no longer available. Refresh and retry.')
-                        project = projects.get(payload['project']) if payload.get('project') else None
-                        if not project and target in row['installedHarnesses']: raise ValueError('A skill with this name is already installed for that harness.')
-                        roots = discovery_roots()
-                        target_root = personal_root(target)
-                        if project: target_root = project_destination(project['path'],target)
-                        result = manager.stage([Path(file).parent.resolve()], 'Harness Copy', 'Copied from '+str(Path(file).parent), target_root=target_root, conflict_roots=[target_root] if project else roots[:2] if target == 'codex' else [target_root])
-                        result['targetHarness'] = target
-                        result.update(target=target,project=project,destination=str(target_root))
-                        manager.drafts[result['draft']]['presentation']=dict(target=target,project=project)
-                        if project: manager.drafts[result['draft']].update(project_path=project['path'],target_agent=target)
-                    elif action in {'create', 'import'}:
-                        project = projects.get(payload['project']) if payload.get('project') else None
-                        target=payload.get('target')
-                        if not project and (not target or target=='shared'): result = manager.job(action, dict(payload,target=native_agent(manager.root)))
-                        else:
-                            if target not in AGENT_LABELS: raise ValueError('Choose a supported destination agent.')
-                            target_root = project_destination(project['path'],target) if project else personal_root(target)
-                            def project_job(data,progress):
-                                prepared = manager.create(data,progress) if action=='create' else manager.prepare(data,progress)
-                                if 'choices' in prepared: return prepared
-                                with manager.lock:
-                                    draft=manager.drafts[prepared['draft']]
-                                    draft.update(target_root=target_root,conflict_roots=[target_root],target_agent=target,presentation=dict(target=target,project=project))
-                                    if project: draft['project_path']=project['path']
-                                    for item in prepared['candidates']:
-                                        item['conflict']=manager.conflict(item['name'],target_root,[target_root])
-                                        existing=target_root/item['name']
-                                        item['canCompare']=(existing/'SKILL.md').is_file() and not existing.is_symlink()
-                                return dict(prepared,target=target,project=project,destination=str(target_root),discoverableBy=compatible_agents(target_root))
-                            result = manager.job(action,payload,project_job)
-                    elif action in {'install', 'replace', 'comparison', 'discard', 'archive', 'restore'}:
-                        if action == 'archive':
-                            result = workbench.archive(workbench.entry(payload.get('id')), payload.get('fingerprint'))
-                        elif action == 'restore':
-                            result = manager.restore(payload, allowed_roots=workbench.registered_roots())
-                        else:
-                            result = getattr(manager, action)(payload)
-                        if action in {'install','replace'} and result.get('root'):
-                            destination_root = Path(result['root'])
-                            if destination_root not in catalog.roots: catalog.roots.append(destination_root)
-                            changed.set()
-                            if not projects.scope(destination_root) and destination_root not in global_roots: global_roots.append(destination_root)
-                        catalog.refresh(generate=False)
-                    else:
+                    handler = actions.get(action)
+                    if action == 'native-test-report' and not (
+                            os.environ.get('SKILL_DESK_TEST_MODE') == '1' and os.environ.get('SKILL_DESK_NATIVE_TEST_REPORT')):
+                        handler = None
+                    if handler is None:
                         self.json_reply(404, {'error': 'Unknown action'}); return
+                    result = handler(action, payload)
                 if not action.startswith('exit-') and (action != 'workbench' or payload.get('op') not in {'overview','search'}):
                     catalog.notify()
                 self.json_reply(200, result)
