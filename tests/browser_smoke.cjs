@@ -37,6 +37,8 @@ const [url,fixture,out]=process.argv.slice(2);
  await checked('History coverage and reviewed evidence',async()=>{
   await page.locator('[data-manage-tab="for-you"]').first().click();await page.locator('#preview-usage').click();await page.locator('.history-coverage').waitFor();
   assert.equal(await page.locator('[data-usage-text]').count(),2);assert.match(await page.locator('.history-coverage').innerText(),/2 session files found/);
+  assert.match(await page.locator('.usage-excerpts').innerText(),/Redacted/);
+  assert.doesNotMatch(await page.locator('[data-usage-text]').first().inputValue(),/synthetic/);
   await page.locator('[data-usage-text]').first().fill('Edited browser debugging request');
   await page.locator('#run-recommendations').click();await page.locator('.recommendation-row').waitFor();
   await page.locator('.recommendation-evidence summary').click();assert.match(await page.locator('.recommendation-row blockquote').innerText(),/Edited browser debugging request/);
