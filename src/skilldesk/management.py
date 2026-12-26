@@ -103,6 +103,22 @@ def validate_folder(folder):
                 invocation='Automatic or explicit' if implicit else 'Explicit request',warnings=warnings)
 
 
+def discovered_instructions(root):
+    """See docs/AGENTS-AND-MODELS.md for the discovery differences."""
+    agent = native_agent(root)
+    for directory, children, files in os.walk(root):
+        folder = Path(directory)
+        depth = len(folder.relative_to(root).parts)
+        children[:] = [name for name in children if not name.startswith('.')
+                       and not (agent == 'opencode' and name == 'node_modules')]
+        if depth and 'SKILL.md' in files:
+            yield folder/'SKILL.md'
+            if agent != 'codex':
+                children.clear()
+        if depth >= 6 or (depth and agent == 'cursor'):
+            children.clear()
+
+
 def fingerprint(folder):
     h = hashlib.sha256()
     if folder.is_symlink(): h.update(os.readlink(folder).encode())
@@ -418,7 +434,7 @@ class Manager(DraftTools):
         for root in (conflict_roots or ([root] if '.claude' in root.parts else [root, Path(os.environ.get('CODEX_HOME') or Path.home()/'.codex')/'skills'])):
             if os.path.lexists(root/name): return f'{root/name} already exists. It will not be overwritten.'
             if root.exists():
-                for p in root.rglob('SKILL.md'):
+                for p in discovered_instructions(root):
                     try:
                         if metadata(p.read_text(encoding='utf-8'))['name'] == name: return f'The skill name is already installed at {p}.'
                     except (ValueError, OSError, yaml.YAMLError): continue

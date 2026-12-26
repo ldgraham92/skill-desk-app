@@ -38,3 +38,12 @@ class ImportTests(unittest.TestCase):
             self.assertIn('frontmatter',review['invalid'][0]['error'])
             prepared=self.manager.github(dict(data,selection=['test-34'],revision=review['revision']))
             self.assertEqual([c['name'] for c in prepared['candidates']],['test-34'])
+
+    def test_opencode_stops_at_skill_boundaries(self):
+        root = self.base/'.opencode/skills'
+        nested = root/'example/examples/inner'
+        nested.mkdir(parents=True)
+        (nested/'SKILL.md').write_text(foundation.MD.replace('isolated-test-skill','inner'),encoding='utf-8')
+        self.assertTrue(self.manager.conflict('inner',root,[root]))
+        (root/'example/SKILL.md').write_text(foundation.MD,encoding='utf-8')
+        self.assertFalse(self.manager.conflict('inner',root,[root]))

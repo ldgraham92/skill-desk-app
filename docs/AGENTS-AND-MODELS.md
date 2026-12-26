@@ -71,3 +71,19 @@ Private-server sessions persist in the CLI database. A synthetic session could b
 The model picker runs the installed CLI and supports search and manual selection. It does not infer prices from model names. If the CLI returns no model IDs, the picker explains that instead of claiming model access. The explicit connection test submits only a short synthetic JSON request and reports the result for that selection.
 
 The current installation returned an empty model list. A real `opencode/big-pickle` authoring request failed with a free-tier access rejection. This is an unresolved service/access result, separate from the passing local adapter tests.
+
+### Nested name conflicts
+
+An existing destination, including a dangling link, always blocks installation.
+[OpenCode V2 discovery](https://github.com/anomalyco/opencode/blob/dev/services/site/src/docs/content/skills.mdx#discovery)
+allows grouping folders and stops at a skill boundary. Its compatibility roots
+include Claude and shared agent libraries. By contrast, the [Codex host loader](https://github.com/openai/codex/blob/main/codex-rs/ext/skills/src/loader/discovery.rs)
+collects nested entry points during a bounded walk. Only its plugin and system
+layouts restrict results to direct children. Skill-Desk keeps that stricter
+conflict check for Codex and shared roots.
+
+For [Claude Code](https://code.claude.com/docs/en/skills) and
+[Cursor](https://cursor.com/docs/skills), Skill-Desk treats examples below
+an installed skill as supporting files. Claude roots also support OpenCode
+grouping. Those two providers' current nested discovery behavior still needs
+verification. Check agent discovery when using unusual folder layouts.
