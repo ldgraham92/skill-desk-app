@@ -187,7 +187,17 @@ const [url,fixture,out]=process.argv.slice(2);
  await checked('History exclusions and explicitly saved sample',async()=>{
   await page.locator('[data-manage-tab="for-you"]').first().click();await page.locator('#usage-provider').selectOption('codex');await page.locator('#preview-usage').click();await page.locator('#maint-save-sample').click();await page.locator('#maintenance').click();await page.locator('[data-maint-page="history"]').click();await page.locator('#maint-save-exclusions').waitFor();assert.equal(await page.locator('[data-sample-open]').count(),1);await page.locator('#maint-exclude-projects').fill(fixture+'/other');await page.locator('#maint-save-exclusions').click();await page.locator('[data-maint-page="history"]').waitFor();await close();await page.locator('#preview-usage').click();await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===1);assert.match(await page.locator('.history-coverage').innerText(),/excluded by your settings/);await page.locator('#maintenance').click();await page.locator('[data-maint-page="history"]').click();await page.locator('[data-sample-open]').click();await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===2);assert.equal(await page.locator('[data-usage-text]').count(),2);
  });
- await checked('Maintenance keyboard return focus',async()=>{await page.locator('#maintenance').click();await page.waitForFunction(()=>document.querySelector('dialog.skill-dialog')?.open&&document.querySelector('#dialog-title')?.textContent==='Maintain library');assert.equal(await page.locator('#dialog-title').evaluate(e=>document.activeElement===e),true);await page.keyboard.press('Escape');await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.activeElement===document.querySelector('#maintenance'));assert.equal(await page.locator('#maintenance').evaluate(e=>document.activeElement===e),true);});
+ await checked('Maintenance keyboard return focus',async()=>{
+  await page.locator('#maintenance').click();
+  await page.waitForFunction(()=>document.querySelector('dialog.skill-dialog')?.open&&document.querySelector('#dialog-title')?.textContent==='Maintain library');
+  assert.equal(await page.locator('#dialog-title').evaluate(e=>document.activeElement===e),true);
+  // The browser can briefly focus the old button before close redraws Installed.
+  await page.evaluate(()=>{window.dialogClosed=new Promise(resolve=>document.querySelector('dialog.skill-dialog').addEventListener('close',()=>resolve(),{once:true}));});
+  await page.keyboard.press('Escape');await page.evaluate(()=>window.dialogClosed);
+  await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});
+  await page.waitForFunction(()=>document.activeElement===document.querySelector('#maintenance'));
+  assert.equal(await page.locator('#maintenance').evaluate(e=>document.activeElement===e),true);
+ });
  await checked('OpenCode V2 explicit-only preview',async()=>{
   await page.locator('[data-manage-tab=installed]').first().click();await addMenu('#create-skill');
   await page.locator('#skill-target').selectOption('opencode');await page.locator('#skill-brief').fill('Generate a synthetic skill');
@@ -363,6 +373,8 @@ const [url,fixture,out]=process.argv.slice(2);
   await row.press('Enter');
   await page.locator('dialog [data-remove]').press('Enter');
   await page.locator('#confirm-remove').press('Enter');
+  await row.waitFor({state:'detached'});
+  assert.ok(!fs.existsSync(fixture+'/.codex/skills/diagnosing-bugs/SKILL.md'));
   await page.locator('#show-removed').filter({hasText:/·/}).press('Enter');
   await page.locator('.archive-row').filter({hasText:/Diagnosing bugs/i}).locator('[data-restore]').press('Enter');
   await row.waitFor();

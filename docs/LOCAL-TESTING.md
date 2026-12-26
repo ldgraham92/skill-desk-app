@@ -12,10 +12,13 @@ The unit suite uses disposable libraries and fake provider responses. It checks 
 
 ## Browser checks
 
-With Node, Playwright, and Chrome already installed:
+Install the locked Playwright dependency and its Chromium browser to match Linux CI.
+On a fresh Linux machine, use `npx playwright install --with-deps chromium` to include system libraries.
 
 ```sh
-.venv/bin/python tests/run_ui_smoke.py /tmp/skilldesk-ui-evidence
+npm ci
+npx playwright install chromium
+PLAYWRIGHT_CHANNEL=chromium .venv/bin/python tests/run_ui_smoke.py /tmp/skilldesk-ui-evidence
 ```
 
 If Playwright is outside Node's module search path, set `PLAYWRIGHT_MODULE` to its installed module directory. `PLAYWRIGHT_CHANNEL` defaults to `chrome`.
