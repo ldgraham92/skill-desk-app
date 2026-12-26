@@ -408,6 +408,8 @@ def serve(catalog, port, generate, manager=None):
                 for item in listing['installed']:
                     extra = workbench.library.data['skills'].get(item['location'], {})
                     item.update(tags=extra.get('tags',[]), collections=extra.get('collections',[]))
+                    item['diverged'] = any(other['name'] == item['name'] and other['fingerprint'] != item['fingerprint']
+                                           for other in listing['installed'])
                     item['duplicates']=[dict(location=other.get('location',''),agents=other.get('harnesses',[]),project=other.get('project')) for other in listing['installed'] if other['id']!=item['id'] and other['name'].casefold()==item['name'].casefold() and set(other.get('harnesses',[]))&set(item.get('harnesses',[]))]
                 data, mime = json.dumps(listing).encode(), 'application/json'
             elif path == '/api/usage-sources':

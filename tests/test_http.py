@@ -139,3 +139,21 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(len(self.manager.saved_drafts()),1)
         self.assertEqual(self.post('exit-review')['drafts'],0)
         self.assertTrue(self.post('update-prepare')['ready'])
+
+    def test_review_sync_checks_destination_and_archives(self):
+        other=self.home/'.claude/skills'
+        self.catalog.roots.append(other)
+        for root in (self.root,other):
+            folder=root/'repeat'
+            folder.mkdir(parents=True)
+            (folder/'SKILL.md').write_bytes(b'---\nname: repeat\ndescription: Test\n---\nBody')
+        policy=other/'repeat/policy.txt'
+        policy.write_bytes(b'different')
+        self.catalog.refresh(False)
+        target=next(k for k in self.catalog.files if k!='repeat')
+        review=self.post('workbench',op='sync-review',source='repeat',targets=[target])['reviews'][0]
+        self.assertIn('policy.txt',review['removed'])
+        self.assertTrue(policy.exists())
+        self.post('replace',draft=review['draft'],candidate='0',fingerprint=review['fingerprint'])
+        self.assertFalse(policy.exists())
+        self.assertEqual(next((self.manager.state/'archive').glob('*/skill/policy.txt')).read_bytes(),b'different')

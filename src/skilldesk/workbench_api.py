@@ -41,6 +41,43 @@ class Workbench:
             raise ValueError('Reconnect this library before removing a skill.')
         return self.manager.archive(dict(id=folder.name, fingerprint=expected), root=folder.parent)
 
+    def sync_review(self, data):
+        from .agents import native_agent
+        from .library_review import compare
+        source = self.entry(data.get('source'))
+        targets = data.get('targets')
+        if not isinstance(targets,list) or not 1 <= len(targets) <= 10 or len(set(targets)) != len(targets):
+            raise ValueError('Choose up to ten distinct destination copies.')
+        manager = self.manager
+        reviews, staged = [], []
+        try:
+            for key in targets:
+                target = self.entry(key)
+                folder = Path(target['folder'])
+                root = folder.parent
+                if (target['name'] != source['name'] or folder.name != source['name']
+                        or folder.is_symlink() or root not in self.registered_roots()
+                        or folder.samefile(source['folder'])):
+                    raise ValueError('Choose another same-named, unlinked destination copy.')
+                preview = manager.stage([Path(source['folder'])], 'Harness Copy',
+                                        'Synced from '+source['folder'],root,[root])
+                token = preview['draft']
+                staged.append(token)
+                if preview['candidates'][0]['name'] != folder.name:
+                    raise ValueError('Source name changed. Review again.')
+                draft = manager.drafts[token]
+                draft['target_agent'] = native_agent(root)
+                if target['project']: draft['project_path'] = self.projects.get(target['project'])['path']
+                review = manager.comparison(dict(draft=token,candidate='0'))
+                files = compare(folder,draft['paths']['0'])['fileChanges']
+                if tree_digest(folder) != review['fingerprint']:
+                    raise ValueError('Destination changed. Review again.')
+                reviews.append(dict(review,draft=token,fileChanges=files))
+            return dict(reviews=reviews)
+        except Exception:
+            for token in staged: manager.discard(dict(draft=token))
+            raise
+
     def favorite(self,ids,value):
         store=StateFile(self.manager.state/'preferences.json',{})
         saved=set(store.value.get('saved',[]))
@@ -69,6 +106,7 @@ class Workbench:
             result=self.library.annotate(self.entry(data.get('id'))['folder'],data)
             if 'favorite' in data:self.favorite([data['id']],data['favorite'])
             return result
+        if op=='sync-review':return self.sync_review(data)
         if op=='duplicates':return self.library.duplicates(self.entries())
         if op=='collections':return self.library.collection_coverage(self.entries())
         if op=='quality':
