@@ -100,7 +100,7 @@ class Workbench:
         if op=='rollback-preview':
             entry=self.entry(data.get('id'));folder=Path(entry['folder']);token=data.get('token')
             if not isinstance(token,str) or len(token)!=32 or any(c not in '0123456789abcdef' for c in token):raise ValueError('Invalid archive record.')
-            base=manager.state/'archive'/token;record=json.loads((base/'record.json').read_text())
+            base=manager.state/'archive'/token;record=json.loads((base/'record.json').read_text(encoding='utf-8'))
             if Path(record['root'])/record['id']!=folder:raise ValueError('Archive belongs to another destination.')
             result=manager.stage([base/'skill'],record['origin'].get('kind','Existing'),'Rollback of '+record.get('archived_at',''),folder.parent,[folder.parent])
             origin=record['origin']
@@ -268,7 +268,7 @@ class Workbench:
             rows=[]
             for file in (manager.state/'reviewed-samples').glob('*.json'):
                 try:
-                    value=json.loads(file.read_text());rows.append(dict(id=file.stem,target=value['target'],savedAt=value['savedAt'],count=len(value['excerpts'])))
+                    value=json.loads(file.read_text(encoding='utf-8'));rows.append(dict(id=file.stem,target=value['target'],savedAt=value['savedAt'],count=len(value['excerpts'])))
                 except (ValueError,OSError,KeyError):continue
             return dict(samples=rows)
         if op in {'sample-open','sample-delete'}:
@@ -276,7 +276,7 @@ class Workbench:
             if not isinstance(token,str) or len(token)!=32 or any(c not in '0123456789abcdef' for c in token):raise ValueError('Invalid sample.')
             path=manager.state/'reviewed-samples'/(token+'.json')
             if op=='sample-delete':path.unlink();return dict(deleted=True)
-            value=json.loads(path.read_text());sample=dict(value,checkedAt=value['savedAt'],sampled=len(value['excerpts']),found=len(value['excerpts']),notes=['Explicitly saved sample; refresh live history for current coverage.'],coverage={},sources=[value['target']],partial=True,limits={},breakdown=[])
+            value=json.loads(path.read_text(encoding='utf-8'));sample=dict(value,checkedAt=value['savedAt'],sampled=len(value['excerpts']),found=len(value['excerpts']),notes=['Explicitly saved sample; refresh live history for current coverage.'],coverage={},sources=[value['target']],partial=True,limits={},breakdown=[])
             preview=uuid.uuid4().hex;self.recommendations.previews[preview]=dict(sample=sample,expires=time.time()+900)
             return dict(sample,preview=preview)
         raise ValueError('Unknown workbench action.')

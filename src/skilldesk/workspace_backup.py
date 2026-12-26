@@ -102,13 +102,13 @@ class WorkspaceBackup:
                         if hashlib.sha256(content).hexdigest()!=checksum:raise ValueError('Backup checksum mismatch.')
                         path=folder/rel;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(content);path.chmod(0o755 if (archive.getinfo(member).external_attr>>16)&0o111 else 0o644)
                     if kind=='setting':
-                        if set(files)!={name} or not isinstance(json.loads((folder/name).read_text()),SETTINGS[name]):raise ValueError('Invalid settings record.')
+                        if set(files)!={name} or not isinstance(json.loads((folder/name).read_text(encoding='utf-8')),SETTINGS[name]):raise ValueError('Invalid settings record.')
                     elif kind=='skill':
                         name = validate_folder(folder/'skill')['name']
                         if (folder/'baseline').exists():validate_folder(folder/'baseline')
                     else:
                         validate_folder(folder/'skill')
-                        record=json.loads((folder/'record.json').read_text())
+                        record=json.loads((folder/'record.json').read_text(encoding='utf-8'))
                         if not isinstance(record,dict):raise ValueError('Invalid saved draft record.')
                     if missing:
                         reviews.append(dict(index=i,kind=kind,name=name,destination=str(dest),
