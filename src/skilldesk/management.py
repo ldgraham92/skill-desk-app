@@ -325,7 +325,7 @@ class Manager(DraftTools):
         if not text.removeprefix('\ufeff').lstrip().startswith('---'):
             text = '---\n' + yaml.safe_dump(dict(name=data.get('name', ''), description=data.get('description', '')), sort_keys=False) + '---\n\n' + text
         with tempfile.TemporaryDirectory() as temp:
-            p = Path(temp); (p / 'SKILL.md').write_text(text, encoding='utf-8')
+            p = Path(temp); (p / 'SKILL.md').write_bytes(text.encode('utf-8'))
             return self.stage([p], 'Markdown Imported', str(data.get('filename') or 'Pasted Markdown')[:200])
 
     def github(self, data, progress=None):
