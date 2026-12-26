@@ -63,3 +63,11 @@ class CatalogTests(unittest.TestCase):
         self.file.write_bytes(b'invalid')
         self.catalog.refresh(False)
         self.assertIn('frontmatter',self.catalog.rows[0]['error'])
+
+    def test_prune_old_descriptions_without_losing_offline_libraries(self):
+        stale=str(self.skill)+':old'
+        offline=str(self.base/'offline/example')+':old'
+        self.catalog.cache={stale:{},offline:{}}
+        self.catalog.refresh(False)
+        self.assertEqual(set(self.catalog.cache),{offline})
+        self.assertEqual(Catalog(self.root,self.base/'cache').cache,{offline:{}})

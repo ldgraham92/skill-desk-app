@@ -174,14 +174,17 @@ async function api(path, body) {
   }
 }
 
-async function loadManage() {
+async function loadManage(background = false) {
   try {
     const next = await api('/api/manage');
     const signature = JSON.stringify(next);
     manageData = next;
-    if (view === 'manage' && !modal.open && signature !== lastManage) renderManage();
-    lastManage = signature;
-    renderProviderControls();
+    if (view === 'manage' && !modal.open && signature !== lastManage) {
+      if (!background) renderManage();
+      else if (manageTab === 'installed') refreshView(renderManage);
+    }
+    if (!modal.open) lastManage = signature;
+    if (!background) renderProviderControls();
   } catch (e) {
     if (view === 'manage') toast(e.message);
   }
@@ -732,7 +735,7 @@ document.addEventListener('click', async (e) => {
 loadManage();
 
 window.addEventListener('skilldesk-change', () => {
-  if (view === 'manage') loadManage();
+  if (view === 'manage') loadManage(true);
 });
 window.addEventListener('DOMContentLoaded', () => {
   try {

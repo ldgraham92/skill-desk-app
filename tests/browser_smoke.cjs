@@ -188,6 +188,48 @@ const [url,fixture,out]=process.argv.slice(2);
   await page.locator('[data-manage-tab="for-you"]').first().click();await page.locator('#usage-provider').selectOption('codex');await page.locator('#preview-usage').click();await page.locator('#maint-save-sample').click();await addMenu('#maintenance');await page.locator('[data-maint-page="history"]').click();await page.locator('#maint-save-exclusions').waitFor();assert.equal(await page.locator('[data-sample-open]').count(),1);await page.locator('#maint-exclude-projects').fill(fixture+'/other');await page.locator('#maint-save-exclusions').click();await page.locator('[data-maint-page="history"]').waitFor();await close();await page.locator('#preview-usage').click();await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===1);assert.match(await page.locator('.history-coverage').innerText(),/excluded by your settings/);await addMenu('#maintenance');await page.locator('[data-maint-page="history"]').click();await page.locator('[data-sample-open]').click();await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===2);assert.equal(await page.locator('[data-usage-text]').count(),2);
  });
  await checked('Maintenance keyboard return focus',async()=>{await addMenu('#maintenance');await page.waitForFunction(()=>document.querySelector('dialog.skill-dialog')?.open&&document.querySelector('#dialog-title')?.textContent==='Maintain library');assert.equal(await page.locator('#dialog-title').evaluate(e=>document.activeElement===e),true);await page.keyboard.press('Escape');await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.activeElement===document.querySelector('#add-skills-menu summary'));assert.equal(await page.locator('#add-skills-menu summary').evaluate(e=>document.activeElement===e),true);});
+ await checked('Separate sync errors use real newlines',async()=>{
+  for(const n of ['invalid-a','invalid-b']){const dir=fixture+'/skills/'+n;fs.mkdirSync(dir);fs.writeFileSync(dir+'/SKILL.md','invalid');}
+  await page.waitForFunction(()=>document.querySelector('footer pre')?.textContent.includes('invalid-b'));
+  assert.match(await page.locator('footer pre').textContent(),/invalid-a:.*\ninvalid-b:/);
+ });
+ await checked('Nonce policy and untrusted skill text in library views',async()=>{
+  const response=await page.request.get(url);
+  const csp=response.headers()['content-security-policy'];
+  assert.match(csp,/script-src 'nonce-/);assert.ok(!csp.includes('unsafe-inline'));
+  const dir=fixture+'/skills/bad<em>name';fs.mkdirSync(dir);
+  fs.writeFileSync(dir+'/SKILL.md','---\nname: "<em>bad</em>"\ndescription: "<img src=x>"\n---\nTest');
+  const good=fixture+'/skills/plain';fs.mkdirSync(good);
+  fs.writeFileSync(good+'/SKILL.md','---\nname: plain\ndescription: "<em>plain</em>"\n---\nTest');
+  fs.writeFileSync(good+'/<em>bad.txt',Buffer.from([255]));
+  await page.waitForFunction(()=>skills.some(s=>s.id==='plain'));
+  await page.locator('[data-view="all"]').click();await page.locator('.skill-row[data-skill="plain"]').press('Enter');
+  assert.match(await page.locator('.detail').innerText(),/<em>bad.txt/);
+  await page.locator('#save').click();
+  for(const v of ['all','saved','overview','reference','manage']){
+    await page.locator('[data-view="'+v+'"]').click();assert.equal(await page.locator('#content em').filter({hasText:/bad|plain/}).count(),0);
+  }
+  await page.locator('.library-name').filter({hasText:'Plain'}).first().press('Enter');
+  assert.match(await page.locator('#dialog-body').innerText(),/<em>plain/);await close();
+ });
+ await checked('Live sync preserves scroll, menus, focus and typed text',async()=>{
+  await page.locator('[data-view="all"]').press('Enter');
+  const last=page.locator('.skill-row').last();await last.press('Enter');await last.focus();
+  const before=await page.locator('.skill-list').evaluate(el=>el.scrollTop);
+  const id=await last.getAttribute('data-skill');
+  const dir=fixture+'/skills/aaa-live';fs.mkdirSync(dir);
+  function edit(n){fs.writeFileSync(dir+'/SKILL.md','---\nname: aaa-live\ndescription: Background '+n+'\n---\nUpdated');}
+  edit(1);await page.locator('[data-skill="aaa-live"]').first().waitFor();
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.skill),id);
+  assert.equal(await page.locator('.skill-list').evaluate(el=>el.scrollTop),before);
+  await page.locator('[data-view="manage"]').click();await page.locator('[data-manage-tab="installed"]').first().click();
+  await page.locator('#search').fill('aaa-live');
+  await page.locator('#add-skills-menu summary').press('Enter');edit(2);
+  await page.locator('.library-row').filter({hasText:'Background 2'}).waitFor();
+  assert.equal(await page.locator('#search').inputValue(),'aaa-live');
+  assert.ok(await page.locator('#add-skills-menu').evaluate(el=>el.open));
+  await page.locator('#add-skills-menu summary').press('Enter');await page.locator('#search').fill('');
+ });
  await checked('Invalid metadata remains visible and BOM bytes survive discovery',async()=>{
   await page.locator('[data-manage-tab="installed"]').first().click();
   const dir=fixture+'/skills/attention';fs.mkdirSync(dir);fs.writeFileSync(dir+'/SKILL.md','broken');
