@@ -22,10 +22,10 @@ class HttpFixture(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name).resolve()
+        self.enterContext(patch.object(Path, 'home', return_value=self.home))
         self.enterContext(patch.dict('os.environ', HOME=str(self.home), USERPROFILE=str(self.home),
                                      CODEX_HOME=str(self.home/'.codex'), CLAUDE_CONFIG_DIR=str(self.home/'.claude'),
                                      XDG_CONFIG_HOME=str(self.home/'.config'), SKILL_DESK_HOME=str(self.home/'state')))
-        self.enterContext(patch.object(Path, 'home', return_value=self.home))
         self.enterContext(patch.object(app, 'UPDATE_GATE', app.UpdateGate()))
         self.enterContext(patch.object(app, 'AUTHOR', autospec=True))
         self.root = self.home/'skills'
