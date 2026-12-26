@@ -292,7 +292,7 @@ class Catalog:
             self.refresh(generate=False)
 
 
-def live_html(token="", saved=None, theme="dark"):
+def live_html(token="", saved=None, theme="dark", nonce=None):
     """Inject request-scoped configuration; app scripts remain ordinary source files."""
     page = (PROJECT / 'web/app.html').read_text(encoding='utf-8')
     mode = ('test' if os.environ.get('SKILL_DESK_TEST_MODE') == '1' else
@@ -303,7 +303,10 @@ def live_html(token="", saved=None, theme="dark"):
                   skillDeskMode=mode, skillDeskToken=token)
     config = ''.join('window.' + key + '=' + json.dumps(value).replace('<', '\\u003c') + ';'
                      for key, value in values.items())
-    return page.replace('<!-- app-config -->', '<script>' + config + '</script>').encode()
+    page = page.replace('<!-- app-config -->', '<script>' + config + '</script>')
+    if nonce:
+        page = re.sub(r'<(script|style)\b', lambda match: match[0] + f' nonce="{nonce}"', page)
+    return page.encode()
 
 
 def serve(catalog, port, generate, manager=None):
@@ -338,8 +341,9 @@ def serve(catalog, port, generate, manager=None):
                 self.end_headers()
                 return
             elif path in {'/', '/index.html'}:
+                nonce = secrets.token_urlsafe(24)
                 preferences = read_preferences()
-                data, mime = live_html(token, preferences.get('saved', []), preferences.get('theme', 'dark')), 'text/html; charset=utf-8'
+                data, mime = live_html(token, preferences.get('saved', []), preferences.get('theme', 'dark'), nonce), 'text/html; charset=utf-8'
             elif path == '/api/events':
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/event-stream')
@@ -409,6 +413,11 @@ def serve(catalog, port, generate, manager=None):
             else:
                 self.send_error(404); return
             self.send_response(200)
+            if path in {'/', '/index.html'}:
+                self.send_header('Content-Security-Policy',
+                    f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'self' 'nonce-{nonce}'; "
+                    "img-src 'self' data:; connect-src 'self'; base-uri 'none'; object-src 'none'; "
+                    "frame-ancestors 'none'; form-action 'none'")
             self.send_header('Content-Type', mime)
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Frame-Options', 'DENY')
