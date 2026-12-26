@@ -14,6 +14,29 @@ fn stop(app: &tauri::AppHandle) {
 fn show(app: &tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("main") { let _ = w.show(); let _ = w.unminimize(); let _ = w.set_focus(); }
 }
+fn request_quit(app: &tauri::AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let offline = app.state::<Service>().0.lock().unwrap().is_none()
+            || app.state::<updates::Updates>().connection.lock().unwrap().0.is_empty();
+        let approved = if offline { true } else {
+            match updates::review_exit(&app, false).await {
+                Ok(choice) => choice,
+                Err(_) => {
+                    show(&app);
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.eval("if(typeof toast==='function')toast('Could not check for unsaved work. Try closing again.');");
+                    }
+                    false
+                }
+            }
+        };
+        if approved {
+            stop(&app);
+            app.exit(0);
+        }
+    });
+}
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
@@ -49,7 +72,7 @@ fn main() {
             let menu = Menu::with_items(app, &[&open, &hide, &update_menu, &quit])?;
             TrayIconBuilder::new().icon(app.default_window_icon().unwrap().clone())
                 .tooltip("Skill-Desk").menu(&menu)
-                .on_menu_event(|app, event| match event.id.as_ref() { "open" => show(app), "updates" => updates::open(app), "hide" => { if let Some(w) = app.get_webview_window("main") { let _ = w.hide(); } }, "quit" => { stop(app); app.exit(0); }, _ => {} })
+                .on_menu_event(|app, event| match event.id.as_ref() { "open" => show(app), "updates" => updates::open(app), "hide" => { if let Some(w) = app.get_webview_window("main") { let _ = w.hide(); } }, "quit" => request_quit(app), _ => {} })
                 .build(app)?;
             // The loopback page receives no Tauri IPC capabilities. Only Rust can
             // start the bundled service or perform native desktop operations.
@@ -90,7 +113,12 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { .. } = event { if window.label()!="main" {return;} stop(window.app_handle()); window.app_handle().exit(0); }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label()=="main" {
+                    api.prevent_close();
+                    request_quit(window.app_handle());
+                }
+            }
         })
         .build(tauri::generate_context!()).expect("Could not start Skill-Desk");
     app.run(|app, event| {

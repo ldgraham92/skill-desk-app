@@ -188,6 +188,18 @@ const [url,fixture,out]=process.argv.slice(2);
   await page.locator('[data-manage-tab="for-you"]').first().click();await page.locator('#usage-provider').selectOption('codex');await page.locator('#preview-usage').click();await page.locator('#maint-save-sample').click();await page.locator('#maintenance').click();await page.locator('[data-maint-page="history"]').click();await page.locator('#maint-save-exclusions').waitFor();assert.equal(await page.locator('[data-sample-open]').count(),1);await page.locator('#maint-exclude-projects').fill(fixture+'/other');await page.locator('#maint-save-exclusions').click();await page.locator('[data-maint-page="history"]').waitFor();await close();await page.locator('#preview-usage').click();await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===1);assert.match(await page.locator('.history-coverage').innerText(),/excluded by your settings/);await page.locator('#maintenance').click();await page.locator('[data-maint-page="history"]').click();await page.locator('[data-sample-open]').click();await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.querySelectorAll('[data-usage-text]').length===2);assert.equal(await page.locator('[data-usage-text]').count(),2);
  });
  await checked('Maintenance keyboard return focus',async()=>{await page.locator('#maintenance').click();await page.waitForFunction(()=>document.querySelector('dialog.skill-dialog')?.open&&document.querySelector('#dialog-title')?.textContent==='Maintain library');assert.equal(await page.locator('#dialog-title').evaluate(e=>document.activeElement===e),true);await page.keyboard.press('Escape');await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});await page.waitForFunction(()=>document.activeElement===document.querySelector('#maintenance'));assert.equal(await page.locator('#maintenance').evaluate(e=>document.activeElement===e),true);});
+ await checked('Review closing, keep working and save previews',async()=>{
+  await page.locator('[data-manage-tab=installed]').first().click();
+  const result=await api('/api/import',{mode:'markdown',content:'---\nname: close-example\ndescription: Test\n---\nExample'});
+  await page.waitForFunction(async id=>(await (await fetch('/api/jobs/'+id)).json()).status==='complete',result.job);
+  const review=await api('/api/exit-review',{});assert.ok(review.drafts>=1);
+  await page.evaluate(review=>window.reviewExit(review,false),review);
+  await page.locator('#exit-dialog [value=stay]').press('Enter');await page.locator('#exit-dialog').waitFor({state:'hidden'});
+  assert.ok((await api('/api/exit-review',{})).drafts>=1);
+  await page.evaluate(review=>window.reviewExit(review,true),review);
+  await page.locator('#exit-dialog [value=save]').press('Enter');await page.locator('#exit-dialog').waitFor({state:'hidden'});
+  assert.ok((await api('/api/saved-drafts',{})).drafts.some(d=>d.name==='close-example'));
+ });
  await checked('Installed filters notes, tags and collections and reviews a selection',async()=>{
   await page.locator('[data-manage-tab=installed]').first().click();
   await page.locator('#search').fill('diagnosing-bugs');await page.locator('.row-menu summary').first().press('Enter');
@@ -293,7 +305,7 @@ const [url,fixture,out]=process.argv.slice(2);
   await page.locator('#maint-backup-file').setInputFiles({name:'move.zip',mimeType:'application/zip',buffer:Buffer.from(backup.data,'base64')});
   await page.locator('#maint-backup-preview').click();
   const picker=page.locator('[data-map]');
-  const option=picker.locator('option').filter({hasText:'.cursor/skills'});
+  const option=picker.locator('option').filter({hasText:fixture+'/.cursor/skills'});
   await picker.selectOption(await option.getAttribute('value'));
   await page.locator('.source-path').filter({hasText:'.cursor/skills/'}).waitFor();
   await page.locator('[data-restore-select]').check();await page.locator('#maint-restore').press('Enter');
