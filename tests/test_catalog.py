@@ -48,3 +48,18 @@ class CatalogTests(unittest.TestCase):
         self.file.unlink()
         self.file.symlink_to(private)
         self.assertFalse(scan(linked)[0])
+
+    def test_bom_round_trip_and_invalid_entry(self):
+        from skilldesk.management import Manager
+        raw=b'\xef\xbb\xbf'+self.file.read_bytes()
+        self.file.write_bytes(raw)
+        self.catalog.refresh(False)
+        self.assertEqual(self.catalog.rows[0]['name'],'sample')
+        manager=Manager(self.base/'installed',None,self.base/'state')
+        self.addCleanup(manager.temporary.cleanup)
+        draft=manager.prepare(dict(content=raw.decode()))
+        manager.install(dict(draft=draft['draft'],candidate='0'))
+        self.assertEqual((manager.root/'sample/SKILL.md').read_bytes(),raw)
+        self.file.write_bytes(b'invalid')
+        self.catalog.refresh(False)
+        self.assertIn('frontmatter',self.catalog.rows[0]['error'])

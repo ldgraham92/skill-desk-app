@@ -28,6 +28,7 @@ KINDS = ['User Created', 'Repo Installed', 'Markdown Imported', 'Harness Copy', 
 
 
 def metadata(text):
+    text = text.removeprefix('\ufeff')
     match = re.match(r'^---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)', text, re.S)
     if not match:
         raise ValueError('SKILL.md needs YAML frontmatter with name and description. For ordinary Markdown, enter a name and description below or use Create.')
@@ -101,6 +102,22 @@ def validate_folder(folder):
                 warnings.append(message)
     return dict(name=meta['name'], description=meta['description'], content=text, files=files,
                 invocation='Automatic or explicit' if implicit else 'Explicit request',warnings=warnings)
+
+
+def discovered_instructions(root):
+    """See docs/AGENTS-AND-MODELS.md for the discovery differences."""
+    agent = native_agent(root)
+    for directory, children, files in os.walk(root):
+        folder = Path(directory)
+        depth = len(folder.relative_to(root).parts)
+        children[:] = [name for name in children if not name.startswith('.')
+                       and not (agent == 'opencode' and name == 'node_modules')]
+        if depth and 'SKILL.md' in files:
+            yield folder/'SKILL.md'
+            if agent != 'codex':
+                children.clear()
+        if depth >= 6 or (depth and agent == 'cursor'):
+            children.clear()
 
 
 def fingerprint(folder):
@@ -305,10 +322,10 @@ class Manager(DraftTools):
         text = data.get('content', '')
         if not isinstance(text, str) or not text.strip() or len(text) > 200_000:
             raise ValueError('Paste or select a Markdown file of up to 200 KB.')
-        if not text.lstrip().startswith('---'):
+        if not text.removeprefix('\ufeff').lstrip().startswith('---'):
             text = '---\n' + yaml.safe_dump(dict(name=data.get('name', ''), description=data.get('description', '')), sort_keys=False) + '---\n\n' + text
         with tempfile.TemporaryDirectory() as temp:
-            p = Path(temp); (p / 'SKILL.md').write_text(text, encoding='utf-8')
+            p = Path(temp); (p / 'SKILL.md').write_bytes(text.encode('utf-8'))
             return self.stage([p], 'Markdown Imported', str(data.get('filename') or 'Pasted Markdown')[:200])
 
     def github(self, data, progress=None):
@@ -320,10 +337,14 @@ class Manager(DraftTools):
         ref, path = str(data.get('ref', '')).strip(), str(data.get('path', '')).strip()
         if len(parts) > 2:
             if len(parts) < 4 or parts[2] not in {'tree', 'blob'}: raise ValueError('Unsupported GitHub URL. Use the repository URL and optional ref/folder fields.')
-            ref = ref or parts[3]
-            path = path or '/'.join(parts[4:])
-            if parts[2] == 'blob' and path.endswith('/SKILL.md'): path = path[:-9]
-            elif parts[2] == 'blob' and path == 'SKILL.md': path = ''
+            if not (ref and path):
+                from .upstream import resolve_link
+                linked_ref, linked_path = resolve_link(repo, '/'.join(parts[3:]))
+                ref = ref or linked_ref
+                if not path:
+                    path = linked_path
+                    if parts[2] == 'blob' and Path(path).name == 'SKILL.md':
+                        path = path[:-8].rstrip('/')
         if ref.startswith('-') or path.startswith('/') or '..' in Path(path).parts:
             raise ValueError('Invalid repository ref or folder.')
         with tempfile.TemporaryDirectory(prefix='skill-desk-repo-') as tmp:
@@ -338,7 +359,34 @@ class Manager(DraftTools):
             if selected.is_symlink(): raise ValueError('Repository folder cannot be a symlink.')
             folders = [selected] if (selected / 'SKILL.md').is_file() else sorted({p.parent for p in selected.rglob('SKILL.md') if '.git' not in p.parts})
             if not folders: raise ValueError('No SKILL.md files found. Choose a skill repository or folder.')
-            if len(folders) > 30: raise ValueError('More than 30 skills found. Specify a narrower repository folder.')
+            if len(folders) > 1000: raise ValueError('Choose a folder with at most 1,000 skills.')
+            choices, invalid, valid = [], [], {}
+            count = size = 0
+            for folder in folders:
+                checkpoint()
+                relative = folder.relative_to(checkout).as_posix()
+                try:
+                    if folder.is_symlink(): raise ValueError('Linked skill folder.')
+                    details = validate_folder(folder)
+                    count += len(details['files'])
+                    size += sum((folder/file).stat().st_size for file in details['files'])
+                    choices.append(dict(path=relative,name=details['name'],description=details['description']))
+                    valid[relative] = folder
+                except (OSError, ValueError, yaml.YAMLError, RecursionError) as error:
+                    invalid.append(dict(path=relative,error=str(error)[:500]))
+                if count>10000 or size>100_000_000:
+                    raise ValueError('Choose a smaller folder, up to 100 MB and 10,000 files.')
+            selection = data.get('selection')
+            if selection is None and (invalid or len(valid)>30):
+                return dict(choices=choices,invalid=invalid,revision=commit,
+                            request=dict(mode='github',url=data['url'],path=path,ref=ref,
+                                         target=data.get('target','shared'),project=data.get('project','')))
+            if selection is not None:
+                if data.get('revision') != commit: raise ValueError('Repository changed. Preview the repository again.')
+                if (not isinstance(selection,list) or not 1<=len(selection)<=30 or
+                        not all(isinstance(k,str) and k in valid for k in selection) or len(set(selection))!=len(selection)):
+                    raise ValueError('Choose up to 30 available skills.')
+                folders = [valid[key] for key in selection]
             result=self.stage(folders, 'Repo Installed', repo + '@' + commit + (':' + path if path else ''))
             self.drafts[result['draft']]['upstream']={str(i):dict(repo=repo,ref=ref,commit=commit,path=folder.relative_to(checkout).as_posix()) for i,folder in enumerate(folders)}
             baselines={}
@@ -375,7 +423,7 @@ class Manager(DraftTools):
             meta = metadata(output['skill_md'])
             if target_label in {'Claude Code','Cursor'} and data.get('explicit'):
                 meta['disable-model-invocation'] = True
-                body = re.split(r'(?m)^---\s*$', output['skill_md'], maxsplit=2)[2]
+                body = re.split(r'(?m)^\ufeff?---\s*$', output['skill_md'], maxsplit=2)[2]
                 (p/'SKILL.md').write_text('---\n'+yaml.safe_dump(meta, sort_keys=False)+'---\n'+body, encoding='utf-8')
             (p/'agents').mkdir()
             (p/'agents/openai.yaml').write_text(yaml.safe_dump({'policy': {'allow_implicit_invocation': not bool(data.get('explicit', False))}}), encoding='utf-8')
@@ -387,7 +435,7 @@ class Manager(DraftTools):
         for root in (conflict_roots or ([root] if '.claude' in root.parts else [root, Path(os.environ.get('CODEX_HOME') or Path.home()/'.codex')/'skills'])):
             if os.path.lexists(root/name): return f'{root/name} already exists. It will not be overwritten.'
             if root.exists():
-                for p in root.rglob('SKILL.md'):
+                for p in discovered_instructions(root):
                     try:
                         if metadata(p.read_text(encoding='utf-8'))['name'] == name: return f'The skill name is already installed at {p}.'
                     except (ValueError, OSError, yaml.YAMLError): continue

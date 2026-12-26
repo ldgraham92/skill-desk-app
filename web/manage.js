@@ -195,10 +195,37 @@ function createForm() {
 function importForm() {
   showDialog(
     dialogHeader('Import a skill') +
-      `<form id="import-form"><label for="skill-target">Install for</label><select id="skill-target">${projectSelection ? agentOptions(projectAgent) : '<option value="shared">Default skill library</option>' + agentOptions('shared')}</select><label for="import-mode">Import from</label><select id="import-mode"><option value="markdown">Markdown text or file</option><option value="github">GitHub repository</option></select><div id="markdown-fields"><label for="md-file">Markdown file</label><input type="file" id="md-file" accept=".md,.markdown,text/markdown,text/plain"><label for="md-content">Or paste Markdown</label><textarea id="md-content" rows="7" maxlength="200000" placeholder="Paste SKILL.md, including its YAML name and description."></textarea><details><summary>Ordinary Markdown without skill metadata?</summary><label for="md-name">Skill name</label><input id="md-name" placeholder="my-skill" maxlength="63"><label for="md-description">When should the agent use this skill?</label><input id="md-description" maxlength="1024"></details></div><div id="github-fields" hidden><label for="repo-url">GitHub URL</label><input type="url" id="repo-url" placeholder="https://github.com/owner/repository"><label for="repo-ref">Branch or tag <small>optional</small></label><input id="repo-ref" placeholder="Repository default"><label for="repo-path">Skill folder <small>optional</small></label><input id="repo-path" placeholder="skills/my-skill"><p class="manage-note">Repository imports preserve the complete skill folder, including references, scripts, licenses, and invocation settings. For branch names containing slashes, use the repository URL and enter the full branch here.</p></div><p id="form-message" role="status"></p><button class="button primary" type="submit">Preview import</button></form>`,
+      `<form id="import-form"><label for="skill-target">Install for</label><select id="skill-target">${projectSelection ? agentOptions(projectAgent) : '<option value="shared">Default skill library</option>' + agentOptions('shared')}</select><label for="import-mode">Import from</label><select id="import-mode"><option value="markdown">Markdown text or file</option><option value="github">GitHub repository</option></select><div id="markdown-fields"><label for="md-file">Markdown file</label><input type="file" id="md-file" accept=".md,.markdown,text/markdown,text/plain"><label for="md-content">Or paste Markdown</label><textarea id="md-content" rows="7" maxlength="200000" placeholder="Paste SKILL.md, including its YAML name and description."></textarea><details><summary>Ordinary Markdown without skill metadata?</summary><label for="md-name">Skill name</label><input id="md-name" placeholder="my-skill" maxlength="63"><label for="md-description">When should the agent use this skill?</label><input id="md-description" maxlength="1024"></details></div><div id="github-fields" hidden><label for="repo-url">GitHub URL</label><input type="url" id="repo-url" placeholder="https://github.com/owner/repository"><label for="repo-ref">Branch or tag <small>optional</small></label><input id="repo-ref" placeholder="Repository default"><label for="repo-path">Skill folder <small>optional</small></label><input id="repo-path" placeholder="skills/my-skill"><p class="manage-note">Repository imports preserve the complete skill folder, including references, scripts, licenses, and invocation settings. Tree and SKILL.md links work with branch and tag names containing slashes.</p></div><p id="form-message" role="status"></p><button class="button primary" type="submit">Preview import</button></form>`,
   );
 }
+function repositorySelection(result) {
+  activeDraft = null;
+  showDialog(
+    dialogHeader('Choose repository skills') +
+      `<p>${result.choices.length} available. Select up to 30 to preview.</p>
+    ${result.invalid.map((x) => `<p class="form-error">${esc(x.path)} · ${esc(x.error)}</p>`).join('')}
+    <label>Search skills<input type="search" id="repo-search"></label>
+    ${result.choices.map((x, i) => `<div data-repo-option><label class="checkbox-label"><input type="checkbox" value="${i}">${esc(x.name)} · ${esc(x.path)}</label><p>${esc(shortDescription(x.description))}</p></div>`).join('')}
+    <button class="button primary" id="repo-stage" disabled>Preview selected</button><p role="status" id="form-message"></p>`,
+  );
+  const rows = [...modal.querySelectorAll('[data-repo-option]')];
+  const selected = () =>
+    rows.flatMap((row, i) => (row.querySelector('input').checked ? [result.choices[i].path] : []));
+  $('#repo-search').oninput = (e) =>
+    rows.forEach(
+      (row) => (row.hidden = !row.textContent.toLowerCase().includes(e.target.value.toLowerCase())),
+    );
+  for (const row of rows)
+    row.onchange = () => {
+      const n = selected().length;
+      $('#repo-stage').disabled = !n || n > 30;
+      $('#repo-stage').textContent = 'Preview selected (' + n + ')';
+    };
+  $('#repo-stage').onclick = () =>
+    startJob('import', { ...result.request, revision: result.revision, selection: selected() });
+}
 function previewDraft(result) {
+  if (result.choices) return repositorySelection(result);
   if (result.package) {
     previewPackage(result);
     return;
@@ -538,7 +565,9 @@ modal.addEventListener('change', async (e) => {
         e.target.value = '';
         return;
       }
-      $('#md-content').value = await file.text();
+      $('#md-content').value = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true }).decode(
+        await file.arrayBuffer(),
+      );
     }
   }
 });

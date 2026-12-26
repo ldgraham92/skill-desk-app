@@ -12,7 +12,7 @@ import re
 import shutil
 import secrets
 from .nearby import Nearby
-from .management import Manager, fingerprint
+from .management import Manager, fingerprint, metadata
 from .skill_packages import export_package, import_package
 from . import bundled_collections
 from .recommendations import Recommendations
@@ -143,12 +143,10 @@ def scan(root):
             real = folder.resolve(strict=True)
             instructions = (real/'SKILL.md').resolve(strict=True)
             if not instructions.is_relative_to(real):
-                raise ValueError('SKILL.md points outside its skill folder')
+                errors.append(f'{folder.name}: SKILL.md points outside its skill folder')
+                continue
             text = instructions.read_text(encoding='utf-8')
-            front = re.match(r'^---\s*\n(.*?)\n---\s*(?:\n|$)', text, re.S)
-            meta = yaml.safe_load(front.group(1)) if front else {}
-            if not isinstance(meta, dict) or not isinstance(meta.get('name'), str) or not isinstance(meta.get('description'), str):
-                raise ValueError('SKILL.md needs name and description metadata')
+            meta = metadata(text)
             docs, omitted, notes = author_documents(real)
             try:
                 config = yaml.safe_load(docs.get('agents/openai.yaml', '')) or {}
@@ -165,6 +163,9 @@ def scan(root):
                                folder=str(folder), docs=docs, digest=digest, notes=notes))
         except (OSError, RuntimeError, ValueError, TypeError, AttributeError, yaml.YAMLError) as e:
             errors.append(f'{folder.name}: {e}')
+            result.append(dict(id=folder.name, name=folder.name, summary='Needs attention',
+                               explicit=True, error=str(e), notes=[str(e)], folder=str(folder),
+                               docs={}, digest='invalid'))
     return result, errors
 
 
@@ -250,7 +251,9 @@ class Catalog:
                            adaptation='Read from ' + s['folder'], sourceUrl='/instructions/' + s['id'],
                            localUrl='/instructions/' + s['id'], invocationLabel='Explicit request' if s['explicit'] else 'Automatic or explicit',
                            invocationText='Request this skill directly.' if s['explicit'] else 'Codex may select this skill when relevant; you can also request it directly.')
-                if guidance: row.update(guidance)
+                if s.get('error'):
+                    row.update(error=s['error'], notice=[])
+                elif guidance: row.update(guidance)
                 else: pending.append((s, key))
                 row['notice'] = s['notes'] + row['notice']
                 if s['claude']:
@@ -380,7 +383,7 @@ def serve(catalog, port, generate, manager=None):
                         if not row['managed']:
                             record = manager.registry.get(str(Path(catalog.files[row['id']]).parent), {})
                             folder = Path(catalog.files[row['id']]).parent
-                            listing['installed'].append(dict(id=row['id'], name=row['name'], description=row['summary'], kind=record.get('kind', 'Existing'), source=record.get('source', row['library']), harnesses=row['harnesses'], project=projects.scope(row['library']),location=str(folder), fingerprint=fingerprint(folder), linked=folder.is_symlink(), defaultLibrary=False))
+                            listing['installed'].append(dict(id=row['id'], name=row['name'], description=row['summary'], kind=record.get('kind', 'Existing'), source=record.get('source', row['library']), harnesses=row['harnesses'], project=projects.scope(row['library']),location=str(folder), error=row.get('error',''), fingerprint=fingerprint(folder), linked=folder.is_symlink(), defaultLibrary=False))
                 for item in listing['installed']:
                     item['duplicates']=[dict(location=other.get('location',''),agents=other.get('harnesses',[]),project=other.get('project')) for other in listing['installed'] if other['id']!=item['id'] and other['name'].casefold()==item['name'].casefold() and set(other.get('harnesses',[]))&set(item.get('harnesses',[]))]
                 data, mime = json.dumps(listing).encode(), 'application/json'
@@ -658,6 +661,7 @@ def serve(catalog, port, generate, manager=None):
                             target_root = project_destination(project['path'],target) if project else personal_root(target)
                             def project_job(data,progress):
                                 prepared = manager.create(data,progress) if action=='create' else manager.prepare(data,progress)
+                                if 'choices' in prepared: return prepared
                                 with manager.lock:
                                     draft=manager.drafts[prepared['draft']]
                                     draft.update(target_root=target_root,conflict_roots=[target_root],target_agent=target,presentation=dict(target=target,project=project))
