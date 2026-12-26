@@ -320,10 +320,14 @@ class Manager(DraftTools):
         ref, path = str(data.get('ref', '')).strip(), str(data.get('path', '')).strip()
         if len(parts) > 2:
             if len(parts) < 4 or parts[2] not in {'tree', 'blob'}: raise ValueError('Unsupported GitHub URL. Use the repository URL and optional ref/folder fields.')
-            ref = ref or parts[3]
-            path = path or '/'.join(parts[4:])
-            if parts[2] == 'blob' and path.endswith('/SKILL.md'): path = path[:-9]
-            elif parts[2] == 'blob' and path == 'SKILL.md': path = ''
+            if not (ref and path):
+                from .upstream import resolve_link
+                linked_ref, linked_path = resolve_link(repo, '/'.join(parts[3:]))
+                ref = ref or linked_ref
+                if not path:
+                    path = linked_path
+                    if parts[2] == 'blob' and Path(path).name == 'SKILL.md':
+                        path = path[:-8].rstrip('/')
         if ref.startswith('-') or path.startswith('/') or '..' in Path(path).parts:
             raise ValueError('Invalid repository ref or folder.')
         with tempfile.TemporaryDirectory(prefix='skill-desk-repo-') as tmp:
