@@ -21,7 +21,7 @@ class HttpFixture(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.home = Path(tmp.name)
+        self.home = Path(tmp.name).resolve()
         self.enterContext(patch.dict('os.environ', HOME=str(self.home), USERPROFILE=str(self.home),
                                      CODEX_HOME=str(self.home/'.codex'), CLAUDE_CONFIG_DIR=str(self.home/'.claude'),
                                      XDG_CONFIG_HOME=str(self.home/'.config'), SKILL_DESK_HOME=str(self.home/'state')))
