@@ -82,7 +82,7 @@ async function syncCatalog() {
       details.append(summary);
       const text = document.createElement('pre');
       text.style.whiteSpace = 'pre-wrap';
-      text.textContent = data.errors.join('\\n');
+      text.textContent = data.errors.join('\n');
       details.append(text);
       footer.append(details);
     }

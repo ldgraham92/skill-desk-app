@@ -13,6 +13,7 @@ import shutil
 import secrets
 from .nearby import Nearby
 from .management import Manager, fingerprint, metadata
+from .durable_state import atomic_json
 from .skill_packages import export_package, import_package
 from . import bundled_collections
 from .recommendations import Recommendations
@@ -240,7 +241,15 @@ class Catalog:
             with self.lock:
                 self.failures = {k: v for k, v in self.failures.items() if k in active_keys}
                 errors.extend(self.failures.values())
-                cache = dict(self.cache)
+                # Only a successful scan of this exact folder proves an older
+                # version is obsolete. Disconnected project roots may return.
+                online = {s['folder'] for s in skills if not s.get('error')}
+                cache = {k:v for k,v in self.cache.items()
+                         if k in active_keys or k.rpartition(':')[0] not in online}
+                if len(cache) != len(self.cache):
+                    self.cache = cache
+                    try: atomic_json(self.cache_path, cache)
+                    except OSError: errors.append('Could not save the description cache.')
             for s in skills:
                 key = s['folder'] + ':' + s['digest']
                 try: guidance = validate(cache[key]) if key in cache else None
@@ -279,11 +288,7 @@ class Catalog:
                     self.cache[key] = result
                     self.failures.pop(key, None)
                     self.retry.pop(key, None)
-                    encoded = json.dumps(self.cache, indent=2)
-                self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-                temp = self.cache_path.with_suffix('.tmp')
-                temp.write_text(encoded, encoding='utf-8')
-                temp.replace(self.cache_path)
+                    atomic_json(self.cache_path, self.cache)
             except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as e:
                 self.retry[key] = time.time() + 900
                 with self.lock: self.failures[key] = f'{s["id"]}: {e}'
