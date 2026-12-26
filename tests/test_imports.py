@@ -22,3 +22,19 @@ class ImportTests(unittest.TestCase):
                 self.assertEqual(fetch.call_args.args[1], 'feature/x')
                 self.manager.github(dict(request,ref='other',path='skills/good'))
                 self.assertEqual(fetch.call_args.args[1],'other')
+
+    def test_large_mixed_repository_stages_only_the_selection(self):
+        def checkout(repo,ref,dest,progress):
+            for i in range(36):
+                folder = dest/f'test-{i}'
+                folder.mkdir(parents=True)
+                (folder/'SKILL.md').write_text(foundation.MD.replace('isolated-test-skill',folder.name) if i else 'invalid',encoding='utf-8')
+            return 'a'*40
+        with patch('skilldesk.upstream.checkout',side_effect=checkout):
+            data=dict(url='https://github.com/a/b')
+            review=self.manager.github(data)
+            self.assertFalse(self.manager.drafts)
+            self.assertEqual(len(review['choices']),35)
+            self.assertIn('frontmatter',review['invalid'][0]['error'])
+            prepared=self.manager.github(dict(data,selection=['test-34'],revision=review['revision']))
+            self.assertEqual([c['name'] for c in prepared['candidates']],['test-34'])

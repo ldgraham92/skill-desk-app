@@ -658,6 +658,7 @@ def serve(catalog, port, generate, manager=None):
                             target_root = project_destination(project['path'],target) if project else personal_root(target)
                             def project_job(data,progress):
                                 prepared = manager.create(data,progress) if action=='create' else manager.prepare(data,progress)
+                                if 'choices' in prepared: return prepared
                                 with manager.lock:
                                     draft=manager.drafts[prepared['draft']]
                                     draft.update(target_root=target_root,conflict_roots=[target_root],target_agent=target,presentation=dict(target=target,project=project))

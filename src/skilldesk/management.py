@@ -342,7 +342,34 @@ class Manager(DraftTools):
             if selected.is_symlink(): raise ValueError('Repository folder cannot be a symlink.')
             folders = [selected] if (selected / 'SKILL.md').is_file() else sorted({p.parent for p in selected.rglob('SKILL.md') if '.git' not in p.parts})
             if not folders: raise ValueError('No SKILL.md files found. Choose a skill repository or folder.')
-            if len(folders) > 30: raise ValueError('More than 30 skills found. Specify a narrower repository folder.')
+            if len(folders) > 1000: raise ValueError('Choose a folder with at most 1,000 skills.')
+            choices, invalid, valid = [], [], {}
+            count = size = 0
+            for folder in folders:
+                checkpoint()
+                relative = folder.relative_to(checkout).as_posix()
+                try:
+                    if folder.is_symlink(): raise ValueError('Linked skill folder.')
+                    details = validate_folder(folder)
+                    count += len(details['files'])
+                    size += sum((folder/file).stat().st_size for file in details['files'])
+                    choices.append(dict(path=relative,name=details['name'],description=details['description']))
+                    valid[relative] = folder
+                except (OSError, ValueError, yaml.YAMLError, RecursionError) as error:
+                    invalid.append(dict(path=relative,error=str(error)[:500]))
+                if count>10000 or size>100_000_000:
+                    raise ValueError('Choose a smaller folder, up to 100 MB and 10,000 files.')
+            selection = data.get('selection')
+            if selection is None and (invalid or len(valid)>30):
+                return dict(choices=choices,invalid=invalid,revision=commit,
+                            request=dict(mode='github',url=data['url'],path=path,ref=ref,
+                                         target=data.get('target','shared'),project=data.get('project','')))
+            if selection is not None:
+                if data.get('revision') != commit: raise ValueError('Repository changed. Preview the repository again.')
+                if (not isinstance(selection,list) or not 1<=len(selection)<=30 or
+                        not all(isinstance(k,str) and k in valid for k in selection) or len(set(selection))!=len(selection)):
+                    raise ValueError('Choose up to 30 available skills.')
+                folders = [valid[key] for key in selection]
             result=self.stage(folders, 'Repo Installed', repo + '@' + commit + (':' + path if path else ''))
             self.drafts[result['draft']]['upstream']={str(i):dict(repo=repo,ref=ref,commit=commit,path=folder.relative_to(checkout).as_posix()) for i,folder in enumerate(folders)}
             baselines={}

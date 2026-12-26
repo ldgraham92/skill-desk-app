@@ -62,6 +62,10 @@ with patch.dict(os.environ,env,clear=True),patch('pathlib.Path.home',return_valu
             version=(BASE/'upstream-version').read_text() if (BASE/'upstream-version').exists() else 'one'
             (folder/'SKILL.md').write_text('---\nname: review-example\ndescription: Verify upstream updates against a synthetic repository.\n---\nReview fixture version '+version+'.\n')
             (folder/'notes.txt').write_text('Original supporting notes.')
+            if (BASE/'large-repo').exists():
+                for i in range(32):
+                    extra=destination/f'example-{i}';extra.mkdir()
+                    (extra/'SKILL.md').write_text(f'---\nname: example-{i}\ndescription: Test\n---\nTest' if i else 'broken',encoding='utf-8')
             return 'fixture-'+version
         with patch.object(upstream,'checkout',side_effect=fixture_checkout):
             skill_desk.serve(catalog,PORT,False)
