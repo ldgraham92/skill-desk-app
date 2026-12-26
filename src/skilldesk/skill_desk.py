@@ -326,17 +326,7 @@ def live_html(token="", saved=None, theme="dark", nonce=None):
     return page.encode()
 
 
-def serve(catalog, port, generate, manager=None):
-    manager = manager or Manager(catalog.root, AUTHOR)
-    descriptions = Descriptions(catalog, manager.state, generate)
-    exits = ExitReview(manager, descriptions)
-    manager.requests = threading.RLock()
-    manager.nearby = Nearby()
-    token = secrets.token_urlsafe(32)
-    if '--desktop' in sys.argv: print('Skill-Desk control: '+token, flush=True)
-    projects = Projects(manager.state)
-    global_roots = list(catalog.roots)
-    catalog.roots = list(dict.fromkeys(global_roots + projects.roots()))
+def request_handler(catalog, manager, projects, global_roots, descriptions, exits, token, changed):
     preferences_path = manager.state/'preferences.json'
     def read_preferences():
         try:
@@ -351,6 +341,7 @@ def serve(catalog, port, generate, manager=None):
     workbench=Workbench(manager,catalog,projects,recommendations)
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
+            port = self.server.server_port
             if self.headers.get('Host') not in {f'127.0.0.1:{port}', f'localhost:{port}'}:
                 self.send_error(403); return
             path = unquote(urlsplit(self.path).path)
@@ -364,25 +355,9 @@ def serve(catalog, port, generate, manager=None):
                 preferences = read_preferences()
                 data, mime = live_html(token, preferences.get('saved', []), preferences.get('theme', 'dark'), nonce), 'text/html; charset=utf-8'
             elif path == '/api/events':
-                self.send_response(200)
-                self.send_header('Content-Type', 'text/event-stream')
-                self.send_header('Cache-Control', 'no-cache')
-                self.end_headers()
-                revision = -1
-                try:
-                    while True:
-                        with catalog.updated:
-                            catalog.updated.wait_for(lambda: catalog.revision != revision, timeout=30)
-                            revision = catalog.revision
-                        self.wfile.write(b'data: changed\n\n'); self.wfile.flush()
-                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError): pass
-                return
+                return self.stream_events()
             elif path == '/api/skills':
-                with manager.lock, catalog.lock:
-                    snapshot = catalog.snapshot()
-                    snapshot['descriptions'] = descriptions.status()
-                    snapshot['skills'] = [dict(row, project=projects.scope(row['library']), source=manager.registry.get(str(Path(catalog.files[row['id']]).parent), {}).get('kind', 'Existing')) for row in snapshot['skills']]
-                data, mime = json.dumps(snapshot).encode(), 'application/json'
+                data, mime = self.skills_snapshot()
             elif path == '/api/release':
                 data, mime = (PROJECT/'web/release.json').read_bytes(), 'application/json'
             elif path == '/api/installation-history':
@@ -396,25 +371,7 @@ def serve(catalog, port, generate, manager=None):
             elif path == '/api/providers':
                 data, mime = json.dumps(dict(AUTHOR.snapshot(), root=str(catalog.root), libraries=[str(p) for p in catalog.roots])).encode(), 'application/json'
             elif path == '/api/manage':
-                with manager.lock, catalog.lock:
-                    listing = manager.listing()
-                    by_id = {row['id']: row for row in catalog.snapshot()['skills']}
-                    for item in listing['installed']:
-                        item['harnesses'] = by_id.get(item['id'], {}).get('harnesses', ['codex'])
-                        item['project'] = projects.scope(by_id.get(item['id'], {}).get('library', str(manager.root)))
-                        item['location']=str(Path(catalog.files.get(item['id'],manager.root/item['name']/'SKILL.md')).parent)
-                    for row in catalog.snapshot()['skills']:
-                        if not row['managed']:
-                            record = manager.registry.get(str(Path(catalog.files[row['id']]).parent), {})
-                            folder = Path(catalog.files[row['id']]).parent
-                            listing['installed'].append(dict(id=row['id'], name=row['name'], description=row['description'], kind=record.get('kind', 'Existing'), source=record.get('source', row['library']), harnesses=row['harnesses'], project=projects.scope(row['library']),location=str(folder), error=row.get('error',''), fingerprint=fingerprint(folder), linked=folder.is_symlink(), defaultLibrary=False))
-                for item in listing['installed']:
-                    extra = workbench.library.data['skills'].get(item['location'], {})
-                    item.update(tags=extra.get('tags',[]), collections=extra.get('collections',[]))
-                    item['diverged'] = any(other['name'] == item['name'] and other['fingerprint'] != item['fingerprint']
-                                           for other in listing['installed'])
-                    item['duplicates']=[dict(location=other.get('location',''),agents=other.get('harnesses',[]),project=other.get('project')) for other in listing['installed'] if other['id']!=item['id'] and other['name'].casefold()==item['name'].casefold() and set(other.get('harnesses',[]))&set(item.get('harnesses',[]))]
-                data, mime = json.dumps(listing).encode(), 'application/json'
+                data, mime = self.installed_listing()
             elif path == '/api/usage-sources':
                 data, mime = json.dumps({'sources': history_sources(), **AUTHOR.snapshot()}).encode(), 'application/json'
             elif path == '/api/collections':
@@ -448,9 +405,54 @@ def serve(catalog, port, generate, manager=None):
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Content-Length', str(len(data)))
             self.end_headers(); self.wfile.write(data)
+
+        def stream_events(self):
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream')
+            self.send_header('Cache-Control', 'no-cache')
+            self.end_headers()
+            revision = -1
+            try:
+                while True:
+                    with catalog.updated:
+                        catalog.updated.wait_for(lambda: catalog.revision != revision, timeout=30)
+                        revision = catalog.revision
+                    self.wfile.write(b'data: changed\n\n'); self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError): pass
+            return
+
+        def skills_snapshot(self):
+            with manager.lock, catalog.lock:
+                snapshot = catalog.snapshot()
+                snapshot['descriptions'] = descriptions.status()
+                snapshot['skills'] = [dict(row, project=projects.scope(row['library']), source=manager.registry.get(str(Path(catalog.files[row['id']]).parent), {}).get('kind', 'Existing')) for row in snapshot['skills']]
+            return json.dumps(snapshot).encode(), 'application/json'
+
+        def installed_listing(self):
+            with manager.lock, catalog.lock:
+                listing = manager.listing()
+                by_id = {row['id']: row for row in catalog.snapshot()['skills']}
+                for item in listing['installed']:
+                    item['harnesses'] = by_id.get(item['id'], {}).get('harnesses', ['codex'])
+                    item['project'] = projects.scope(by_id.get(item['id'], {}).get('library', str(manager.root)))
+                    item['location']=str(Path(catalog.files.get(item['id'],manager.root/item['name']/'SKILL.md')).parent)
+                for row in catalog.snapshot()['skills']:
+                    if not row['managed']:
+                        record = manager.registry.get(str(Path(catalog.files[row['id']]).parent), {})
+                        folder = Path(catalog.files[row['id']]).parent
+                        listing['installed'].append(dict(id=row['id'], name=row['name'], description=row['description'], kind=record.get('kind', 'Existing'), source=record.get('source', row['library']), harnesses=row['harnesses'], project=projects.scope(row['library']),location=str(folder), error=row.get('error',''), fingerprint=fingerprint(folder), linked=folder.is_symlink(), defaultLibrary=False))
+            for item in listing['installed']:
+                extra = workbench.library.data['skills'].get(item['location'], {})
+                item.update(tags=extra.get('tags',[]), collections=extra.get('collections',[]))
+                item['diverged'] = any(other['name'] == item['name'] and other['fingerprint'] != item['fingerprint']
+                                       for other in listing['installed'])
+                item['duplicates']=[dict(location=other.get('location',''),agents=other.get('harnesses',[]),project=other.get('project')) for other in listing['installed'] if other['id']!=item['id'] and other['name'].casefold()==item['name'].casefold() and set(other.get('harnesses',[]))&set(item.get('harnesses',[]))]
+            return json.dumps(listing).encode(), 'application/json'
+
         def do_POST(self):
             self.handle_post()
         def handle_post(self):
+            port = self.server.server_port
             try:
                 hosts = {f'127.0.0.1:{port}', f'localhost:{port}'}
                 if self.headers.get('Host') not in hosts or self.headers.get('Origin') not in {'http://' + h for h in hosts} or not secrets.compare_digest(self.headers.get('X-Skill-Desk-Token', ''), token):
@@ -741,6 +743,22 @@ def serve(catalog, port, generate, manager=None):
             self.send_header('Content-Length', str(len(data)))
             self.end_headers(); self.wfile.write(data)
         def log_message(self, *_): pass
+    return Handler
+
+
+def serve(catalog, port, generate, manager=None):
+    manager = manager or Manager(catalog.root, AUTHOR)
+    descriptions = Descriptions(catalog, manager.state, generate)
+    exits = ExitReview(manager, descriptions)
+    manager.requests = threading.RLock()
+    manager.nearby = Nearby()
+    token = secrets.token_urlsafe(32)
+    if '--desktop' in sys.argv: print('Skill-Desk control: '+token, flush=True)
+    projects = Projects(manager.state)
+    global_roots = list(catalog.roots)
+    catalog.roots = list(dict.fromkeys(global_roots + projects.roots()))
+    changed = threading.Event()
+    Handler = request_handler(catalog, manager, projects, global_roots, descriptions, exits, token, changed)
     class LocalServer(ThreadingHTTPServer):
         def server_bind(self):
             # HTTPServer otherwise performs reverse DNS during local startup.
@@ -751,7 +769,6 @@ def serve(catalog, port, generate, manager=None):
     port = server.server_port
     from watchdog.observers import Observer
     from watchdog.events import FileSystemEventHandler
-    changed = threading.Event()
     class Changes(FileSystemEventHandler):
         def on_any_event(self, event):
             if event.event_type not in {'opened', 'closed_no_write', 'closed'}:
