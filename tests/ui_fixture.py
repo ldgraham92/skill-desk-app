@@ -37,7 +37,7 @@ for project in ('repo','other'):
     repo=BASE/project;repo.mkdir();(repo/'.git').mkdir()
     sessions=BASE/'.codex/sessions';sessions.mkdir(parents=True,exist_ok=True)
     records=[dict(type='session_meta',payload=dict(cwd=str(repo),source='vscode')),
-        dict(timestamp=time.time(),type='response_item',payload=dict(type='message',role='user',content=[dict(type='input_text',text='Debug '+project+' repository database tests')]))]
+        dict(timestamp=time.time(),type='response_item',payload=dict(type='message',role='user',content=[dict(type='input_text',text='Debug '+project+' repository database tests DB_PASSWORD=synthetic')]))]
     (sessions/(project+'.jsonl')).write_text('\n'.join(map(json.dumps,records)))
 state=BASE/'state';state.mkdir();(state/'preferences.json').write_text(json.dumps(dict(walkthrough=1,whatsNew=json.loads((ROOT/'package.json').read_text())['version'],theme='dark')))
 # Synthetic saved statuses exercise recovery without restarting the app or replaying history.
