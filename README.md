@@ -31,7 +31,7 @@ Installed descriptions come from skill metadata or previously cached guidance. *
 
 ## Look after your library
 
-- Use the Installed row menu for notes, tags, quality checks and origins. Select multiple rows to favorite, export or review an archive. **Context estimate** shows the largest descriptions and shared terms for the chosen agent.
+- Use the Installed row menu for notes, tags, quality checks and origins. Select multiple rows to favorite, export or review an archive. **Context estimate** shows the largest descriptions and shared terms for the chosen agent. Choose **Edit description** to open a draft. Compare and confirm the replacement to archive the previous copy.
 - **Check for skill updates** checks tracked GitHub copies only on request. Review individual changes before replacing. If copies differ, **Sync copies** lets you choose the source, inspect agent-specific differences and archive each replaced copy.
 - **Maintenance** contains backup, storage and recovery. Verify a backup before restoring, choose a new registered destination when necessary, and explicitly approve replacements. Treat exported files as private. See the [maintenance guide](docs/LIBRARY-MAINTENANCE.md).
 - Save applied draft edits before leaving. If a job or unsaved preview remains, closing or updating offers a choice. The tray can hide the app. Installed skills work after the app quits.

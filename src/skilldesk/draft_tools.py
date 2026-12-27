@@ -51,6 +51,8 @@ class DraftTools(AdvancedDrafts):
                 copy=Path(work)/'skill';shutil.copytree(folder,copy)
                 (copy/'SKILL.md').write_text(text,encoding='utf-8')
                 info=validate_folder(copy)
+                if draft.get('editTarget') and info['name'] != draft['editTarget'][0]:
+                    raise ValueError('Keep the installed name when editing. Use Duplicate as new skill to rename a copy.')
             diff='\n'.join(difflib.unified_diff(old.splitlines(),text.splitlines(),fromfile='Previous draft',tofile='Edited draft',lineterm=''))
             if validate_only: return dict(valid=True,name=info['name'],description=info['description'],diff=diff[:100000],truncated=len(diff)>100000)
             checkpoint()
@@ -78,7 +80,7 @@ class DraftTools(AdvancedDrafts):
             # Snapshot supporting files before calling the model. Old preview survives errors.
             staged=self.fork_folder(draft,folder,candidate=data['candidate'])
             token=staged['draft'];copy=self.drafts[token]
-            for key in ('project_path','target_agent','presentation','updateExpected'):
+            for key in ('project_path','target_agent','presentation','updateExpected','editTarget'):
                 if key in draft: copy[key]=draft[key]
         try:
             progress('generating','Revising the draft with '+getattr(self.generate,'label','your agent'))
@@ -128,6 +130,7 @@ class DraftTools(AdvancedDrafts):
             record=dict(name=details['name'],savedAt=time.time(),kind=draft['kind'],source=draft['source'],target_root=str(draft.get('target_root') or self.root),
                         target_agent=draft.get('target_agent'),project_path=draft.get('project_path'),presentation=draft.get('presentation',{}))
             record['updateExpected']=draft.get('updateExpected')
+            if draft.get('editTarget'): record['editTarget']=draft['editTarget']
             record['upstream']=draft.get('upstream',{}).get(data['candidate'])
             baseline=draft.get('baselines',{}).get(data['candidate'])
             if baseline:shutil.copytree(baseline,temp/'upstream-baseline')
@@ -173,7 +176,7 @@ class DraftTools(AdvancedDrafts):
             revisions.append(revision)
         result=self.stage([base/'skill'],record['kind'],record['source'],root,[root])
         draft=self.drafts[result['draft']]
-        for key in ('project_path','target_agent','presentation','updateExpected'):
+        for key in ('project_path','target_agent','presentation','updateExpected','editTarget'):
             if record.get(key) is not None: draft[key]=record[key]
         if record.get('upstream'):
             draft['upstream']={'0':record['upstream']}

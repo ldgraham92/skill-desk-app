@@ -713,7 +713,7 @@ function estimateContext(agent) {
       rows
         .map((s) => {
           const overlap = [...s.words].filter((word) => terms.get(word) > 1).slice(0, 5);
-          return `<article class="readiness-entry"><strong>${esc(s.name)} · ~${Math.ceil(s.characters / 4)} tokens</strong><p class="source-path">${esc(s.location)}</p>${counts.get(s.name) > 1 ? '<p>Duplicate name</p>' : ''}${overlap.length ? `<p>Shared trigger words · ${esc(overlap.join(', '))}</p>` : ''}<button class="text-link" data-library-detail="${esc(s.id)}">Review copy</button> <button class="text-link" data-remove="${esc(s.id)}">Archive…</button></article>`;
+          return `<article class="readiness-entry"><strong>${esc(s.name)} · ~${Math.ceil(s.characters / 4)} tokens</strong><p class="source-path">${esc(s.location)}</p>${counts.get(s.name) > 1 ? '<p>Duplicate name</p>' : ''}${overlap.length ? `<p>Shared trigger words · ${esc(overlap.join(', '))}</p>` : ''}<button class="text-link" data-library-detail="${esc(s.id)}">Review copy</button> ${s.linked ? '<span>Linked · edit at source</span>' : `<button class="text-link" data-context-edit="${esc(s.id)}">Edit description</button>`} <button class="text-link" data-remove="${esc(s.id)}">Archive…</button></article>`;
         })
         .join('') || '<p>No descriptions available in this scope.</p>'
     }`;
