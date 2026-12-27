@@ -84,6 +84,23 @@ class Workbench:
         if op=='update-check':
             folder=Path(self.entry(data.get('id'))['folder'])
             return manager.job('workbench',data,lambda payload,progress:dict(workbenchResult=manager.upstream.check(folder,payload.get('revision',''),progress),workbenchType='update'))
+        if op=='updates-status':
+            tracked = [(entry,manager.registry.get(entry['folder'],{})) for entry in self.entries()]
+            tracked = [(e,r) for e,r in tracked if r.get('upstream')]
+            def check_status(payload, progress):
+                from .job_control import Cancelled
+                rows = []
+                for n,(entry,record) in enumerate(tracked,1):
+                    progress('checking', f"Checking {n} of {len(tracked)} · {entry['name']}")
+                    row = dict(id=entry['id'],name=entry['name'],folder=entry['folder'])
+                    try:
+                        row['status'] = 'Pinned' if record.get('pin') else manager.upstream.check(
+                            Path(entry['folder']), status_only=True)
+                    except Cancelled: raise
+                    except Exception as error: row.update(status='Failed',error=str(error))
+                    rows.append(row)
+                return dict(workbenchType='statuses',workbenchResult=rows)
+            return manager.job('workbench',data,check_status)
         if op=='updates-check':
             ids=data.get('ids')
             if not isinstance(ids,list) or not 1<=len(ids)<=10:raise ValueError('Check between 1 and 10 upstream sources at a time.')

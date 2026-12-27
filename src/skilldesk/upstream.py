@@ -131,13 +131,13 @@ class Upstream:
             record['pin']=revision;self.manager.save()
         return self.provenance(folder)
 
-    def check(self,folder,ref='',progress=None):
+    def check(self,folder,ref='',progress=None,*,status_only=False):
         from .management import validate_folder
         manager=self.manager;folder=Path(folder)
         with manager.lock:
             record=dict(manager.registry.get(str(folder),{}));origin=record.get('upstream')
             if not origin or not record.get('baseline'):raise ValueError('This import predates upstream tracking. Import its exact installed revision once to establish a comparison baseline.')
-            if len(self.previews)>=10:raise ValueError('Discard an update review before checking another.')
+            if not status_only and len(self.previews)>=10:raise ValueError('Discard an update review before checking another.')
             expected=tree_digest(folder);local=bytes_map(folder)
             baseline=manager.state/'baselines'/record['baseline']
             base=bytes_map(baseline)
@@ -147,6 +147,8 @@ class Upstream:
             selected=repo/origin['path']
             if selected.is_symlink() or not selected.resolve().is_relative_to(repo.resolve()):raise ValueError('Upstream folder is outside the repository.')
             validate_folder(selected);remote=bytes_map(selected)
+            if status_only:
+                return 'Up to date' if base == remote else 'Update available'
             merged,conflicts,changes,renames=merge_files(base,local,remote)
             if tree_digest(folder)!=expected:raise ValueError('Installed files changed during the check. Check again.')
             token=uuid.uuid4().hex

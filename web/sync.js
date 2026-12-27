@@ -1,4 +1,28 @@
-let lastCatalog = '';
+let lastCatalog = '',
+  descriptionStatus;
+function paintDescriptions() {
+  const box = $('#description-options'),
+    s = descriptionStatus;
+  if (!box || !s) return;
+  const signature = JSON.stringify(s);
+  if (box.dataset.state === signature) return;
+  box.dataset.state = signature;
+  box.innerHTML = s.enabled
+    ? `<h3>AI descriptions</h3><p>Each description sends skill documents to your selected agent and uses its allowance. Existing descriptions stay available.</p><label class="checkbox-label"><input type="checkbox" id="auto-descriptions" ${s.automatic ? 'checked' : ''}>Write descriptions for new skills automatically</label><p role="status">${s.total ? s.done + ' of ' + s.total + ' processed' : ''} ${s.paused ? 'Paused' : ''}</p><div class="manage-actions">${s.running ? '<button class="button" data-author="pause">Pause</button><button class="button" data-author="cancel">Cancel</button>' : `<button class="button" data-author="start" ${s.missing ? '' : 'disabled'}>Write descriptions for ${s.missing} skills</button>`}</div>`
+    : '<p>AI descriptions are disabled by --no-author.</p>';
+}
+document.addEventListener('click', async (e) => {
+  const action =
+    e.target.dataset.author ||
+    (e.target.id === 'auto-descriptions' ? (e.target.checked ? 'on' : 'off') : '');
+  if (!action) return;
+  try {
+    descriptionStatus = await api('/api/descriptions', { action });
+    paintDescriptions();
+  } catch (err) {
+    toast(err.message);
+  }
+});
 // Capture only the replaced view. Keep dialogs and the search field alive.
 function refreshView(draw) {
   const content = $('#content');
@@ -65,6 +89,8 @@ async function syncCatalog() {
     const response = await fetch('/api/skills', { cache: 'no-store' });
     if (!response.ok) throw Error('Sync unavailable');
     const data = await response.json();
+    descriptionStatus = data.descriptions;
+    paintDescriptions();
     const signature = JSON.stringify(data.skills);
     if (signature !== lastCatalog) {
       lastCatalog = signature;

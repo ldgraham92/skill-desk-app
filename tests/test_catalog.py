@@ -71,3 +71,11 @@ class CatalogTests(unittest.TestCase):
         self.catalog.refresh(False)
         self.assertEqual(set(self.catalog.cache),{offline})
         self.assertEqual(Catalog(self.root,self.base/'cache').cache,{offline:{}})
+
+    def test_default_is_metadata_without_author_calls(self):
+        from unittest.mock import patch
+        with patch('skilldesk.skill_desk.author',side_effect=RuntimeError('unexpected')) as provider:
+            self.catalog.refresh()
+            provider.assert_not_called()
+        self.assertNotIn('pending',str(self.catalog.rows))
+        self.assertEqual(self.catalog.rows[0]['summary'],'Useful')

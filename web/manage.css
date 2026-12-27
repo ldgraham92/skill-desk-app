@@ -460,6 +460,7 @@
   font-size: 13px;
 }
 .library-tools {
+  flex-wrap: wrap;
   display: flex;
   gap: 10px;
   align-items: center;
@@ -495,7 +496,20 @@
   font-size: 13px;
   color: var(--accent);
 }
+#batch-tools[hidden] {
+  display: none;
+}
+.library-toolbar select {
+  max-width: 190px;
+}
+.library-row > input[type='checkbox'] {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+}
 .library-toolbar {
+  flex-wrap: wrap;
+  gap: 8px;
   display: flex;
   justify-content: space-between;
   align-items: center;

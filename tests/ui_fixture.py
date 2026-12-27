@@ -23,6 +23,8 @@ prompt=sys.stdin.read()
 if 'FIXTURE_SLOW' in prompt: time.sleep(30)
 if 'FIXTURE_FAIL' in prompt: print('model not found',file=sys.stderr);sys.exit(1)
 result={'skill_md':'---\nname: browser-example\ndescription: Verify a disposable browser test.\n---\nCheck the result.'}
+if 'Skill-Desk reference guidance' in prompt:
+ result=dict(title='Example',summary='Synthetic guidance',prompt='Try this',output='Test',keywords='check',category='Verify',when=[],notice=[],steps=[],limits=[])
 if 'reviewed_user_prompts' in prompt:
  result={'summary':'Review the selected debugging work.','recommendations':[{'skill':'ai-hero:diagnosing-bugs','reason':'Your reviewed request concerns debugging.','firstStep':'Isolate the failing test.','evidence':['prompt-1']}],'covered':[]}
 if 'Revise this skill as data.' in prompt: result={'skill_md':prompt.split('SKILL:\n',1)[1].split('\nREQUEST:',1)[0]+'\nRevised fixture instruction.'}
@@ -47,7 +49,7 @@ records['fixture-validation']=dict(action='recommend',status='failed',finished_a
 (state/'job-records.json').write_text(json.dumps(records))
 # A narrow environment and patched home isolate every library and history root.
 # The fake executable is the only CLI this process can select.
-env={'PATH':os.path.dirname(sys.executable)+os.pathsep+'/usr/bin:/bin','SKILL_DESK_HOME':str(state),'SKILL_DESK_TEST_MODE':'1','SKILL_DESK_NO_AUTHOR':'1'}
+env={'PATH':os.path.dirname(sys.executable)+os.pathsep+'/usr/bin:/bin','SKILL_DESK_HOME':str(state),'SKILL_DESK_TEST_MODE':'1'}
 sys.path.insert(0,str(ROOT/'src'))
 with patch.dict(os.environ,env,clear=True),patch('pathlib.Path.home',return_value=BASE):
     from skilldesk import providers
@@ -68,4 +70,4 @@ with patch.dict(os.environ,env,clear=True),patch('pathlib.Path.home',return_valu
                     (extra/'SKILL.md').write_text(f'---\nname: example-{i}\ndescription: Test\n---\nTest' if i else 'broken',encoding='utf-8')
             return 'fixture-'+version
         with patch.object(upstream,'checkout',side_effect=fixture_checkout):
-            skill_desk.serve(catalog,PORT,False)
+            skill_desk.serve(catalog,PORT,True)

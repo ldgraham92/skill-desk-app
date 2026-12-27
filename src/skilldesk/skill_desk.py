@@ -14,6 +14,8 @@ import secrets
 from .nearby import Nearby
 from .management import Manager, fingerprint, metadata
 from .durable_state import atomic_json
+from .descriptions import Descriptions
+from .job_control import Cancelled, checkpoint
 from .skill_packages import export_package, import_package
 from . import bundled_collections
 from .recommendations import Recommendations
@@ -133,11 +135,11 @@ def author_documents(folder):
             for p in paths if p.relative_to(folder).as_posix() in docs}, omitted, notes
 
 
-def scan(root):
+def scan(root, only=None):
     result, errors = [], []
     if not root.is_dir():
         return [], [f'Skills directory unavailable: {root}']
-    for folder in sorted(root.iterdir()):
+    for folder in ([only] if only else sorted(root.iterdir())):
         if folder.name.startswith('.') or not (folder / 'SKILL.md').is_file():
             continue
         try:
@@ -195,7 +197,7 @@ class Catalog:
         self.revision = 0
         self.rows, self.files, self.errors = [], {}, []
         self.status = 'Starting'
-        self.retry = {}
+        self.missing = set()
         self.failures = {}
         try:
             self.cache = json.loads(cache.read_text(encoding='utf-8'))
@@ -212,7 +214,7 @@ class Catalog:
             self.revision += 1
             self.updated.notify_all()
 
-    def refresh(self, generate=True, limit=None):
+    def refresh(self, generate=False, limit=None):
         with self.refresh_lock:
             skills, errors, seen = [], [], {}
             for root in self.roots:
@@ -255,7 +257,7 @@ class Catalog:
                 try: guidance = validate(cache[key]) if key in cache else None
                 except (ValueError, TypeError): guidance = None
                 row = dict(id=s['id'], name=s['name'], harnesses=s['harnesses'], installedHarnesses=sorted(availability[s['name']]), library=s['library'], managed=s['managed'], title=s['name'], category='Understand', summary=s['summary'],
-                           when=[], notice=['Description generation pending.'], steps=[], limits=[], related=[],
+                           when=[], notice=[], authored=bool(guidance), steps=[], limits=[], related=[],
                            prompt='$' + s['name'] + ' ', output='', keywords='', source='Global skill',
                            adaptation='Read from ' + s['folder'], sourceUrl='/instructions/' + s['id'],
                            localUrl='/instructions/' + s['id'], invocationLabel='Explicit request' if s['explicit'] else 'Automatic or explicit',
@@ -272,29 +274,35 @@ class Catalog:
                 files[s['id']] = str(Path(s['folder']) / 'SKILL.md')
             with self.lock:
                 self.rows, self.files, self.errors = rows, files, errors
-                self.status = f'{len(skills)} skills · {len(pending)} awaiting descriptions'
+                self.missing = {key for _,key in pending}
+                self.status = f'{len(skills)} skills'
         self.notify()
         if not generate: return
-        count = 0
-        for s, key in pending:
-            if limit is not None and count >= limit: break
-            if time.time() < self.retry.get(key, 0): continue
-            with self.lock: self.status = 'Writing description for ' + s['id']
-            self.notify()
-            print(self.status, flush=True)
-            try:
-                result = author(s)
-                with self.lock:
+        for s, key in pending[:limit]:
+            self.write_description(s, key)
+        self.refresh(False)
+
+    def write_description(self, skill, key):
+        try:
+            result = author(skill)
+            checkpoint()
+            with self.lock:
+                if key in self.missing:
                     self.cache[key] = result
-                    self.failures.pop(key, None)
-                    self.retry.pop(key, None)
                     atomic_json(self.cache_path, self.cache)
-            except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as e:
-                self.retry[key] = time.time() + 900
-                with self.lock: self.failures[key] = f'{s["id"]}: {e}'
-                print(str(e), flush=True)
-            count += 1
-            self.refresh(generate=False)
+                    self.missing.discard(key)
+                    self.failures.pop(key, None)
+        except Cancelled:
+            raise
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+            with self.lock: self.failures[key] = f'{skill["id"]}: {error}'
+
+    def write_current(self, key):
+        folder = Path(key.rpartition(':')[0])
+        if folder.parent not in self.roots: return
+        found, _ = scan(folder.parent, folder)
+        if found and not found[0].get('error') and key == str(folder)+':'+found[0]['digest']:
+            self.write_description(found[0], key)
 
 
 def live_html(token="", saved=None, theme="dark", nonce=None):
@@ -316,6 +324,7 @@ def live_html(token="", saved=None, theme="dark", nonce=None):
 
 def serve(catalog, port, generate, manager=None):
     manager = manager or Manager(catalog.root, AUTHOR)
+    descriptions = Descriptions(catalog, manager.state, generate)
     manager.requests = threading.RLock()
     manager.nearby = Nearby()
     token = secrets.token_urlsafe(32)
@@ -366,6 +375,7 @@ def serve(catalog, port, generate, manager=None):
             elif path == '/api/skills':
                 with manager.lock, catalog.lock:
                     snapshot = catalog.snapshot()
+                    snapshot['descriptions'] = descriptions.status()
                     snapshot['skills'] = [dict(row, project=projects.scope(row['library']), source=manager.registry.get(str(Path(catalog.files[row['id']]).parent), {}).get('kind', 'Existing')) for row in snapshot['skills']]
                 data, mime = json.dumps(snapshot).encode(), 'application/json'
             elif path == '/api/release':
@@ -394,6 +404,8 @@ def serve(catalog, port, generate, manager=None):
                             folder = Path(catalog.files[row['id']]).parent
                             listing['installed'].append(dict(id=row['id'], name=row['name'], description=row['summary'], kind=record.get('kind', 'Existing'), source=record.get('source', row['library']), harnesses=row['harnesses'], project=projects.scope(row['library']),location=str(folder), error=row.get('error',''), fingerprint=fingerprint(folder), linked=folder.is_symlink(), defaultLibrary=False))
                 for item in listing['installed']:
+                    extra = workbench.library.data['skills'].get(item['location'], {})
+                    item.update(tags=extra.get('tags',[]), collections=extra.get('collections',[]))
                     item['duplicates']=[dict(location=other.get('location',''),agents=other.get('harnesses',[]),project=other.get('project')) for other in listing['installed'] if other['id']!=item['id'] and other['name'].casefold()==item['name'].casefold() and set(other.get('harnesses',[]))&set(item.get('harnesses',[]))]
                 data, mime = json.dumps(listing).encode(), 'application/json'
             elif path == '/api/usage-sources':
@@ -459,13 +471,12 @@ def serve(catalog, port, generate, manager=None):
                         if UPDATE_GATE.pending: raise ValueError('Skill-Desk is installing an app update. Please wait for the restart.')
                     if getattr(manager,'restoreRestartRequired',False):raise ValueError('Workspace settings were restored. Restart Skill-Desk before making further changes.')
                     if action=='native-test-report' and os.environ.get('SKILL_DESK_TEST_MODE')=='1' and os.environ.get('SKILL_DESK_NATIVE_TEST_REPORT'):
-                        from .durable_state import atomic_json
                         atomic_json(Path(os.environ['SKILL_DESK_NATIVE_TEST_REPORT']),payload)
                         result={'recorded':True}
                     elif action == 'workbench':
                         if manager.busy and payload.get('op') not in {'overview','search'}:raise ValueError('Wait for the running job before changing the library.')
                         result=workbench.handle(payload)
-                        changed.set()
+                        if payload.get('op') not in {'overview','search'}: changed.set()
                     elif action == 'provider-models':
                         from .opencode_support import models
                         from .providers import executable
@@ -473,6 +484,7 @@ def serve(catalog, port, generate, manager=None):
                         if not cli: raise ValueError('OpenCode is not installed.')
                         result=manager.job(action,payload,lambda data,progress: dict(modelList=models(cli)))
                     elif action == 'provider-test': result=manager.job(action,payload,AUTHOR.test_connection)
+                    elif action == 'descriptions': result = descriptions.control(payload.get('action'))
                     elif action == 'readiness': result = {'agents':check_all()}
                     elif action == 'diagnostics': result = diagnostic_report(catalog,manager,projects,AUTHOR)
                     elif action == 'job-cancel': result = manager.cancel_job(payload)
@@ -701,7 +713,8 @@ def serve(catalog, port, generate, manager=None):
                         catalog.refresh(generate=False)
                     else:
                         self.json_reply(404, {'error': 'Unknown action'}); return
-                catalog.notify()
+                if action != 'workbench' or payload.get('op') not in {'overview','search'}:
+                    catalog.notify()
                 self.json_reply(200, result)
             except Exception as e:
                 self.json_reply(400, {'error': str(e)})
@@ -751,13 +764,12 @@ def serve(catalog, port, generate, manager=None):
     stopped = threading.Event()
     def watch():
         while not stopped.is_set():
-            deadlines = [when for key, when in catalog.retry.items() if key in catalog.failures] if generate else []
-            timeout = max(1, min(deadlines) - time.time()) if deadlines else None
-            changed.wait(timeout); changed.clear()
+            changed.wait(); changed.clear()
             if stopped.is_set(): return
             try:
                 update_watches()
-                catalog.refresh(generate=generate)
+                catalog.refresh(False)
+                descriptions.discovered()
             except Exception as e:
                 with catalog.lock: catalog.errors = [str(e)]
                 catalog.notify()
@@ -768,7 +780,7 @@ def serve(catalog, port, generate, manager=None):
     try: server.serve_forever()
     except KeyboardInterrupt: pass
     finally:
-        stopped.set(); changed.set()
+        stopped.set(); changed.set(); descriptions.stop.set()
         manager.nearby.stop()
         observer.stop(); observer.join(); server.server_close()
 
