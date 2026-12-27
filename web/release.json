@@ -17,9 +17,9 @@
     },
     {
       "title": "Maintain and recover your library",
-      "description": "Use Maintain library in Add skills to review upstream updates, organize skills, and export or restore selected backups.",
-      "action": "installed",
-      "label": "Open your library"
+      "description": "Choose Maintenance in Manage skills to review recovery records, export a backup or restore selected items.",
+      "action": "maintenance",
+      "label": "Open Maintenance"
     },
     {
       "title": "Control the history you share",

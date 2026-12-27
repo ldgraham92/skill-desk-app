@@ -15,3 +15,9 @@ The HTTP regression now checks a 404, absence of the marker and retention of leg
 I chose the last seven days and all projects in For you, refreshed the sample by keyboard, read the scope and discarded the sample. At 390 px, the first field ended at x=140 while the next began at x=97. The timeframe and project selection ran into their neighbors even though the page had no horizontal scrollbar. The existing project flow also captured this in history-mobile.png.
 
 The controls now wrap using their usable width. The new browser check measures each pair of rectangles and verifies both selections. I reviewed the 390 px light and dark screenshots with about 200 entries. Each field has its own space, including the refresh action. I removed the conflicting smaller-screen rule and kept the labels and text size. Shortening the scope label could hide which projects are included.
+
+## 3. Back up the first skill after a fresh start
+
+I cleared fixture preferences, went through the five tour steps by keyboard, pasted Markdown, reviewed and installed into an empty library and reopened the app. What’s new appeared on the next launch. Its recovery card said to use Maintain library in Add skills. That menu entry no longer exists. The single item also showed as “1 skills” in All skills.
+
+The card now names the current location and opens Maintenance directly. The list uses the singular for one match. The browser assertion caught the obsolete link before the change. Afterward I followed the link to Backup and restore, returned to Installed, searched for a phrase inside the first skill and opened it. The imported bytes matched and no agent request occurred. The scripted run took 1.84 seconds, excluding human reading time. A second run used a narrow window with about 200 entries. I kept the tour and release notice available and left the app version unchanged.
