@@ -1,5 +1,6 @@
 """Cooperative job cancellation and bounded child-process cleanup."""
 from contextlib import contextmanager
+import errno
 import os
 import signal
 import subprocess
@@ -26,6 +27,17 @@ def checkpoint():
     if event is not None and event.is_set(): raise Cancelled('Job cancelled. No skills were installed.')
 
 
+def _group_has_live_members(pgid):
+    import psutil
+    for member in psutil.process_iter():
+        try:
+            if os.getpgid(member.pid) == pgid and member.status() != psutil.STATUS_ZOMBIE:
+                return True
+        except (ProcessLookupError, psutil.NoSuchProcess):
+            continue
+    return False
+
+
 def stop_process(process):
     # Each job process owns a group, so grandchildren cannot keep inference or
     # a repository download running after the parent is stopped.
@@ -38,6 +50,11 @@ def stop_process(process):
         except subprocess.TimeoutExpired: pass
         try: os.killpg(process.pid,signal.SIGKILL)
         except ProcessLookupError: pass
+        except PermissionError as error:
+            # macOS can report EPERM while the last zombie leaves the group.
+            # Never hide a refusal to stop a live descendant.
+            if error.errno != errno.EPERM or process.returncode is None or _group_has_live_members(process.pid):
+                raise
     try: process.wait(timeout=3)
     except subprocess.TimeoutExpired:
         process.kill();process.wait(timeout=3)
