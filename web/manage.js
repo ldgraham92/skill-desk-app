@@ -95,7 +95,9 @@ modal.addEventListener('change', saveFormDraft);
 modal.addEventListener('close', () => {
   saveFormDraft();
   if (modal.open) return;
-  const focusId = dialogReturnFocus?.id;
+  const focusId =
+    dialogReturnFocus?.id ||
+    dialogReturnFocus?.closest('.library-row')?.querySelector('.library-name')?.id;
   if (view === 'manage') renderManage();
   let target = dialogReturnFocus?.isConnected
     ? dialogReturnFocus
