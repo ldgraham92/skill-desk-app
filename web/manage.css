@@ -1163,9 +1163,14 @@
     flex-wrap: wrap;
     gap: 16px;
   }
-  .usage-controls > div {
-    flex: 1;
-    min-width: 130px;
+  .usage-controls > div,
+  .usage-controls > .button {
+    flex: 1 1 155px;
+    max-width: none;
+    min-width: 0;
+  }
+  .usage-controls select {
+    min-width: 0;
   }
   .history-sources {
     flex-direction: column;
@@ -1791,12 +1796,6 @@
   .usage-review-actions {
     flex-wrap: wrap;
     gap: 12px;
-  }
-  .usage-controls > div {
-    min-width: 0;
-  }
-  .usage-controls select {
-    max-width: 100%;
   }
   .job-stages {
     flex-wrap: wrap;
