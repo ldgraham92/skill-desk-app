@@ -515,26 +515,27 @@ class Manager(DraftTools):
                     if Path(path).is_relative_to(Path(self.temporary.name)):shutil.rmtree(path,ignore_errors=True)
             return {'discarded': bool(draft)}
 
-    def archive(self, data):
+    def archive(self, data, *, root=None):
         with self.lock:
             name = data.get('id', '')
             if not isinstance(name, str) or name.startswith('.') or '/' in name or '\\' in name or name in {'', '..'}: raise ValueError('Invalid skill id.')
-            folder = self.root/name
+            root = root or self.root
+            folder = root/name
             if not (folder/'SKILL.md').is_file(): raise ValueError('Installed skill not found.')
             if fingerprint(folder) != data.get('fingerprint'): raise ValueError('This skill changed. Refresh Manage and review it again.')
             operation=self.transactions.begin('archive',folder,origin=self.registry.get(str(folder),{}))
             token = uuid.uuid4().hex
             target = self.state/'archive'/token
             target.mkdir(parents=True)
-            record = dict(token=token, id=name, root=str(self.root), archived_at=datetime.now(timezone.utc).isoformat(), origin=self.registry.get(self.key(name), {}))
+            record = dict(token=token, id=name, root=str(root), resolved_root=str(root.resolve()), archived_at=datetime.now(timezone.utc).isoformat(), origin=self.registry.get(str(folder), {}))
             try:
                 (target/'record.json').write_text(json.dumps(record), encoding='utf-8')
                 shutil.move(str(folder), str(target/'skill'))
-                self.registry.pop(self.key(name), None)
+                self.registry.pop(str(folder), None)
                 try: self.save()
                 except Exception:
                     shutil.move(str(target/'skill'), str(folder))
-                    self.registry[self.key(name)] = record['origin']
+                    self.registry[str(folder)] = record['origin']
                     raise
             except Exception:
                 if folder.exists(): shutil.rmtree(target)
@@ -542,13 +543,18 @@ class Manager(DraftTools):
             self.transactions.phase(operation,'complete')
             return dict(archived=name)
 
-    def restore(self, data):
+    def restore(self, data, *, allowed_roots=None):
         with self.lock:
             token = data.get('token', '')
             if not isinstance(token, str) or not re.fullmatch(r'[a-f0-9]{32}', token): raise ValueError('Invalid archive id.')
             target = self.state/'archive'/token
             record = json.loads((target/'record.json').read_text(encoding='utf-8'))
             root=Path(record['root'])
+            if allowed_roots is not None and root not in allowed_roots:
+                raise ValueError('Reconnect the original library before restoring.')
+            name = record['id']
+            if not name or name.startswith('.') or Path(name).name != name or '\\' in name:
+                raise ValueError('Invalid archive destination.')
             if record.get('resolved_root') and str(root.resolve())!=record['resolved_root']: raise ValueError('Archive destination changed. The archived files are preserved.')
             if record.get('project_path'):
                 from .projects import project_destination

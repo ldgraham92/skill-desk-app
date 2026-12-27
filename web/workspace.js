@@ -97,7 +97,7 @@ function installedForTarget(name) {
       scopeMatches(s) &&
       s.name === name &&
       (collectionTarget === 'shared'
-        ? !s.readOnly
+        ? s.defaultLibrary !== false
         : (s.harnesses || []).includes(collectionTarget)),
   );
 }
@@ -252,7 +252,7 @@ function openSkillDetails(id) {
   if (!s) return;
   showDialog(
     dialogHeader(esc(displaySkillName(s.name))) +
-      `<p>${esc(s.description)}</p><p class="manage-note">${esc(s.name)} · ${esc(sourceLabel(s))} · ${(s.harnesses || []).map(harnessLabel).join(' · ')}</p>${s.error ? `<p class="form-error">${esc(s.error)}</p>` : ''}<details><summary>Source and location</summary><p class="source-path">${esc(s.source)}</p><p class="source-path">${esc(s.location || '')}</p></details>${s.duplicates?.length ? `<details><summary>Other copies available to the same agents · ${s.duplicates.length}</summary><p>Agent discovery rules decide which copy is used. Compare these locations before installing another copy.</p>${s.duplicates.map((d) => `<p class="source-path">${esc(d.location)} · ${d.agents.map(harnessLabel).join(', ')}</p>`).join('')}</details>` : ''}<div class="manage-actions"><button class="button" data-duplicate-skill="${esc(s.id)}">Duplicate as new skill</button><button class="button" data-compare-copies="${esc(s.id)}">Compare copies</button><button class="button" data-multi-copy="${esc(s.id)}">Copy to agents</button></div>${s.readOnly ? '<p class="manage-note">This copy is managed in another library. Remove it through its source agent.</p>' : `<button class="button" data-remove="${esc(s.id)}">Remove and archive</button>`}`,
+      `<p>${esc(s.description)}</p><p class="manage-note">${esc(s.name)} · ${esc(sourceLabel(s))} · ${(s.harnesses || []).map(harnessLabel).join(' · ')}</p>${s.error ? `<p class="form-error">${esc(s.error)}</p>` : ''}<details><summary>Source and location</summary><p class="source-path">${esc(s.source)}</p><p class="source-path">${esc(s.location || '')}</p></details>${s.duplicates?.length ? `<details><summary>Other copies available to the same agents · ${s.duplicates.length}</summary><p>Agent discovery rules decide which copy is used. Compare these locations before installing another copy.</p>${s.duplicates.map((d) => `<p class="source-path">${esc(d.location)} · ${d.agents.map(harnessLabel).join(', ')}</p>`).join('')}</details>` : ''}<div class="manage-actions"><button class="button" data-duplicate-skill="${esc(s.id)}">Duplicate as new skill</button><button class="button" data-compare-copies="${esc(s.id)}">Compare copies</button><button class="button" data-multi-copy="${esc(s.id)}">Copy to agents</button></div><button class="button" data-remove="${esc(s.id)}">Remove and archive</button>`,
   );
 }
 async function selectManageTab(tab) {
@@ -285,7 +285,7 @@ document.addEventListener('click', async (e) => {
     if (b.id === 'show-removed')
       showDialog(
         dialogHeader('Removed skills') +
-          `<p>Removed skills are archived here until you restore them.</p>${manageData.archived.map((s) => `<div class="archive-row"><span>${esc(displaySkillName(s.id))}<small>${esc(new Date(s.archived_at).toLocaleDateString())}</small></span><button class="button" data-restore="${esc(s.token)}">Restore</button></div>`).join('') || '<p class="manage-note">No removed skills.</p>'}`,
+          `<p>Removed skills are archived here until you restore them.</p>${manageData.archived.map((s) => `<div class="archive-row"><span>${esc(displaySkillName(s.id))}<small>${esc(s.root)} · ${esc(new Date(s.archived_at).toLocaleDateString())}</small></span><button class="button" data-restore="${esc(s.token)}">Restore</button></div>`).join('') || '<p class="manage-note">No removed skills.</p>'}`,
       );
     if (b.id === 'retry-collections') await loadCollections();
     if (b.id === 'retry-usage-info') await loadUsageInfo();

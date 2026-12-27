@@ -72,6 +72,51 @@ class Transactions:
             except (ValueError, OSError): result.append(dict(id=file.parent.name, phase='corrupt', message='Unreadable operation record; files preserved.'))
         return sorted(result, key=lambda r:r.get('started',0), reverse=True)
 
+    @staticmethod
+    def _size(path):
+        if path.is_symlink(): return 0
+        if path.is_file(): return path.stat().st_size
+        return sum(p.stat().st_size for p in path.rglob('*') if not p.is_symlink() and p.is_file())
+
+    def _eligible(self):
+        if self.root.is_symlink(): return
+        for record in self.records():
+            token = record.get('id', '')
+            if (record.get('phase') != 'complete' or not isinstance(token,str) or len(token)!=32
+                    or any(c not in '0123456789abcdef' for c in token)):
+                continue
+            base = self.root/token
+            if base.is_symlink() or (base/'record.json').is_symlink(): continue
+            try:
+                current = json.loads((base/'record.json').read_bytes())
+                if current != record or current['updated'] > time.time()-30*86400: continue
+                for side in ('before','after'):
+                    path = base/side
+                    if not record.get(side) or not path.exists() or path.is_symlink(): continue
+                    measure = digest if record.get('fileMode') else tree_digest
+                    if measure(path) == record[side]:
+                        yield path, record[side], self._size(path)
+            except (OSError, ValueError, KeyError, TypeError):
+                continue  # Preserve anything we cannot verify.
+
+    def storage(self):
+        review = uuid.uuid4().hex
+        items = list(self._eligible())
+        self.cleanup_review = (review, items)
+        return dict(review=review, recoveryBytes=self._size(self.root),
+                    archiveBytes=sum(self._size(self.root.parent/name) for name in ('archive','install-undo')),
+                    eligibleBytes=sum(size for _,_,size in items), copies=len(items))
+
+    def clean(self, review):
+        expected, items = getattr(self,'cleanup_review',(None,[]))
+        if not review or review != expected or list(self._eligible()) != items:
+            raise ValueError('Recovery copies changed. Review storage again.')
+        self.cleanup_review = None, []
+        for path, _, _ in items:
+            if path.is_dir(): shutil.rmtree(path)
+            else: path.unlink()
+        return dict(removed=len(items))
+
     def preview(self, token):
         if not isinstance(token,str) or len(token)!=32 or any(c not in '0123456789abcdef' for c in token): raise ValueError('Invalid operation record.')
         row = json.loads((self.root / token / 'record.json').read_text(encoding='utf-8'))

@@ -72,7 +72,7 @@ class Upstream:
         record=dict(manager.registry.get(str(folder),{}))
         match=re.fullmatch(r'(https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@([a-f0-9]{40})(?::(.*))?',record.get('source',''))
         if not match:raise ValueError('The original repository and exact commit were not recorded. Import that revision to establish its baseline.')
-        expected=tree_digest(folder);name=metadata((folder/'SKILL.md').read_text())['name']
+        expected=tree_digest(folder);name=metadata((folder/'SKILL.md').read_text(encoding='utf-8'))['name']
         repo,commit,path=match.groups();path=path or ''
         if progress:progress('downloading','Reading the original imported revision')
         with tempfile.TemporaryDirectory(prefix='skilldesk-baseline-') as work:
@@ -102,7 +102,7 @@ class Upstream:
         archives=[]
         for file in (self.manager.state/'archive').glob('*/record.json'):
             try:
-                archived=json.loads(file.read_text())
+                archived=json.loads(file.read_text(encoding='utf-8'))
                 if Path(archived['root'])/archived['id']==folder:archives.append(dict(token=file.parent.name,at=archived['archived_at']))
             except (OSError,ValueError,KeyError):continue
         return dict(record,archives=archives,location=str(folder),localChanges=bytes_map(folder)!=bytes_map(base) if baseline_ok else None,

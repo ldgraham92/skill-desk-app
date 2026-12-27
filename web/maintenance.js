@@ -6,6 +6,32 @@ let maintData = null,
   maintFile = null,
   maintQuality = null;
 const maintApi = (op, data = {}) => api('/api/workbench', { op, ...data });
+function restoreChoice(x) {
+  const picker =
+    x.kind === 'skill'
+      ? `<label>${x.needsDestination ? 'Destination required' : 'Change destination'}<select data-map="${x.index}"><option value="">Choose library</option>${maintBackup.libraries.map((path, i) => `<option value="${i}">${esc(path)}</option>`).join('')}</select></label>`
+      : '';
+  return `<label class="checkbox-label"><input type="checkbox" data-restore-select="${x.index}" ${x.needsDestination ? 'disabled' : ''}>${esc(x.kind)} · ${esc(x.name)}</label><p class="source-path">${esc(x.destination)}</p>${picker}${x.needsDestination ? '' : x.conflict ? `<label class="checkbox-label"><input type="checkbox" data-restore-replace="${x.index}">Replace this existing destination</label>` : '<p>New destination</p>'}`;
+}
+document.addEventListener('change', async (e) => {
+  const select = e.target;
+  if (!select.matches('[data-map]') || !select.value) return;
+  const article = select.closest('article');
+  article.querySelectorAll('input,select').forEach((el) => (el.disabled = true));
+  try {
+    const item = await maintApi('backup-map', {
+      id: maintBackup.id,
+      index: Number(select.dataset.map),
+      library: Number(select.value),
+    });
+    maintBackup.objects[item.index] = item;
+    article.innerHTML = restoreChoice(item);
+    article.querySelector('input').focus();
+  } catch (err) {
+    article.innerHTML = restoreChoice(maintBackup.objects[Number(select.dataset.map)]);
+    errorMessage(err.message);
+  }
+});
 function maintFrame(title, body) {
   showDialog(dialogHeader(title) + body + '<p id="form-message" role="alert"></p>');
 }
@@ -38,6 +64,7 @@ async function maintenanceHome() {
       ['collections', 'Local collections'],
       ['duplicates', 'Find duplicates'],
       ['backup', 'Backup and restore'],
+      ['storage', 'Storage and cleanup'],
       ['recovery', 'Recover interrupted work'],
       ['history', 'History controls'],
       ['runs', 'Compare recommendation runs'],
@@ -130,6 +157,22 @@ async function maintPage(page) {
       'Backup and restore',
       `<p>Backups contain the selected local content and may include your private notes and filesystem paths. Review your selection before exporting.</p><label class="checkbox-label"><input id="maint-backup-settings" type="checkbox">Include application settings and project registrations</label><label class="checkbox-label"><input id="maint-backup-drafts" type="checkbox">Include explicitly saved drafts and revisions</label>${maintData.entries.map((r) => `<label class="checkbox-label"><input type="checkbox" data-maint-select="${esc(r.id)}">${esc(r.name)} · ${esc(r.library)}</label>`).join('')}<button class="button primary" id="maint-backup-export">Export selected backup</button><hr><label for="maint-backup-file">Restore a workspace backup</label><input id="maint-backup-file" type="file" accept=".zip"><button class="button" id="maint-backup-preview">Verify and preview restore</button>`,
     );
+  }
+  if (page === 'storage') {
+    const r = await maintApi('storage');
+    const size = (n) => n.toLocaleString() + ' bytes';
+    maintFrame(
+      'Storage and cleanup',
+      `<p>Recovery copies and records · ${size(r.recoveryBytes)}</p><p>Archives and undone installs · ${size(r.archiveBytes)}</p><h3>Review cleanup</h3><p>Remove ${r.copies} verified copies from operations completed at least 30 days ago. This frees ${size(r.eligibleBytes)}. You cannot undo cleanup. Archives, baselines, records and unfinished operations stay intact.</p><button class="button" id="clean-storage" ${r.copies ? '' : 'disabled'}>Remove reviewed copies</button>`,
+    );
+    $('#clean-storage').onclick = async () => {
+      try {
+        const done = await maintApi('storage-clean', { review: r.review });
+        maintFrame('Cleanup complete', `<p>Removed ${done.removed} recovery copies.</p>`);
+      } catch (err) {
+        errorMessage(err.message);
+      }
+    };
   }
   if (page === 'recovery') {
     maintFrame(
@@ -433,7 +476,7 @@ document.addEventListener('click', async (e) => {
       maintBackup = await maintApi('backup-preview', { data: btoa(binary) });
       maintFrame(
         'Review workspace restore',
-        `<p>${esc(maintBackup.message)}</p>${maintBackup.objects.map((x) => `<article class="readiness-entry"><label class="checkbox-label"><input type="checkbox" data-restore-select="${x.index}">${esc(x.kind)} · ${esc(x.name)}</label><p class="source-path">${esc(x.destination)}</p>${x.conflict ? `<label class="checkbox-label"><input type="checkbox" data-restore-replace="${x.index}">Replace this existing destination</label>` : '<p>New destination</p>'}</article>`).join('')}<button class="button primary" id="maint-restore">Restore selected items</button><button class="text-link" id="maint-discard-restore">Discard review</button>`,
+        `<p>${esc(maintBackup.message)}</p>${maintBackup.objects.map((x) => `<article class="readiness-entry">${restoreChoice(x)}</article>`).join('')}<button class="button primary" id="maint-restore">Restore selected items</button><button class="text-link" id="maint-discard-restore">Discard review</button>`,
       );
     }
     if (b.id === 'maint-restore') {

@@ -83,11 +83,15 @@ class WorkspaceBackup:
                 expected={'manifest.json'};reviews=[];destinations=set()
                 for i,obj in enumerate(objects):
                     kind,name=obj.get('kind'),obj.get('name')
+                    missing = False
                     if kind=='setting' and name in SETTINGS:dest=self.manager.state/name
                     elif kind=='draft' and isinstance(name,str) and len(name)==32 and all(c in '0123456789abcdef' for c in name):dest=self.manager.state/'saved-drafts'/name
                     elif kind=='skill':
                         dest=Path(obj.get('destination',''))
-                        if dest.parent not in allowed_roots or dest.name in {'','.','..'} or dest.is_symlink():raise ValueError('Backup destination is no longer registered: '+str(dest))
+                        if not allowed_roots: raise ValueError('No registered library.')
+                        missing = dest.parent not in allowed_roots
+                        if not missing and (dest.name in {'','.','..'} or dest.is_symlink()):
+                            raise ValueError('Unsafe backup destination.')
                     else:raise ValueError('Unknown backup object.')
                     if str(dest) in destinations:raise ValueError('Backup repeats a destination.')
                     destinations.add(str(dest));folder=base/str(i);folder.mkdir()
@@ -98,22 +102,48 @@ class WorkspaceBackup:
                         if hashlib.sha256(content).hexdigest()!=checksum:raise ValueError('Backup checksum mismatch.')
                         path=folder/rel;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(content);path.chmod(0o755 if (archive.getinfo(member).external_attr>>16)&0o111 else 0o644)
                     if kind=='setting':
-                        if set(files)!={name} or not isinstance(json.loads((folder/name).read_text()),SETTINGS[name]):raise ValueError('Invalid settings record.')
+                        if set(files)!={name} or not isinstance(json.loads((folder/name).read_text(encoding='utf-8')),SETTINGS[name]):raise ValueError('Invalid settings record.')
                     elif kind=='skill':
-                        validate_folder(folder/'skill')
+                        name = validate_folder(folder/'skill')['name']
                         if (folder/'baseline').exists():validate_folder(folder/'baseline')
                     else:
                         validate_folder(folder/'skill')
-                        record=json.loads((folder/'record.json').read_text())
+                        record=json.loads((folder/'record.json').read_text(encoding='utf-8'))
                         if not isinstance(record,dict):raise ValueError('Invalid saved draft record.')
+                    if missing:
+                        reviews.append(dict(index=i,kind=kind,name=name,destination=str(dest),
+                            needsDestination=True,sourceDigest=tree_digest(folder),origin=obj.get('origin',{})))
+                        continue
+                    if dest.is_symlink(): raise ValueError('Unsafe backup destination.')
                     before=(digest(dest) if kind=='setting' else tree_digest(dest)) if dest.exists() else None
                     reviews.append(dict(index=i,kind=kind,name=name,destination=str(dest),resolvedParent=str(dest.parent.resolve()),conflict=dest.exists(),expected=before,sourceDigest=tree_digest(folder),origin=obj.get('origin',{}) if kind=='skill' else {}))
                 if expected!={x.filename for x in infos}:raise ValueError('Backup includes unlisted files.')
-            self.previews[token]=dict(base=base,objects=reviews)
-            return dict(id=token,objects=reviews,message='Select each item to restore. Existing destinations require an explicit replacement choice. Settings take effect after restarting Skill-Desk.')
+            libraries = sorted(map(str,allowed_roots))
+            self.previews[token]=dict(base=base,objects=reviews,libraries=libraries)
+            return dict(id=token,objects=reviews,libraries=libraries,message='Select each item to restore. Existing destinations require an explicit replacement choice. Settings take effect after restarting Skill-Desk.')
         except BaseException:shutil.rmtree(base,ignore_errors=True);raise
 
-    def restore(self,data):
+    def map_destination(self, data, allowed_roots):
+        row = self.previews.get(data.get('id'))
+        index, library = data.get('index'), data.get('library')
+        if (not row or type(index) is not int or not 0 <= index < len(row['objects'])
+                or type(library) is not int or not 0 <= library < len(row['libraries'])):
+            raise ValueError('Choose a destination from this review.')
+        obj = row['objects'][index]
+        root = Path(row['libraries'][library])
+        if obj['kind'] != 'skill' or obj.get('done') or root not in allowed_roots:
+            raise ValueError('Choose a registered skill library.')
+        dest = root/obj['name']  # validated SKILL.md name, never a client path
+        if dest.is_symlink() or (dest.exists() and not dest.is_dir()):
+            raise ValueError('Unsafe restore destination.')
+        if any(other is not obj and not other.get('needsDestination')
+               and Path(other['destination']).resolve() == dest.resolve() for other in row['objects']):
+            raise ValueError('Another item already uses this destination.')
+        obj.update(destination=str(dest), resolvedParent=str(root.resolve()), needsDestination=False,
+                   conflict=dest.exists(), expected=tree_digest(dest) if dest.exists() else None)
+        return obj
+
+    def restore(self,data,allowed_roots=None):
         row=self.previews.get(data.get('id'))
         if not row:raise ValueError('Restore review expired.')
         selections=data.get('selections')
@@ -125,6 +155,8 @@ class WorkspaceBackup:
             seen.add(index);obj=row['objects'][index];dest=Path(obj['destination']);kind=obj['kind'];source=row['base']/str(index)
             try:
                 if obj.get('done'):results.append(dict(index=index,status='already restored'));continue
+                if obj.get('needsDestination') or (kind=='skill' and allowed_roots is not None and dest.parent not in allowed_roots):
+                    raise ValueError('Choose a registered destination before restoring.')
                 if tree_digest(source)!=obj['sourceDigest']:raise ValueError('Prepared backup contents changed after verification. Preview the backup again.')
                 if dest.is_symlink() or str(dest.parent.resolve())!=obj['resolvedParent']:raise ValueError('Destination location changed.')
                 current=(digest(dest) if kind=='setting' else tree_digest(dest)) if dest.exists() else None

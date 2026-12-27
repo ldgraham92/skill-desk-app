@@ -31,6 +31,16 @@ class Workbench:
         if not item:raise ValueError('Skill is no longer in the library. Refresh and choose again.')
         return item
 
+    def registered_roots(self):
+        return {root for root in self.catalog.roots if not self.projects.scope(root)
+                or root in self.projects.roots()}
+
+    def archive(self, entry, expected):
+        folder = Path(entry['folder'])
+        if folder.parent not in self.registered_roots():
+            raise ValueError('Reconnect this library before removing a skill.')
+        return self.manager.archive(dict(id=folder.name, fingerprint=expected), root=folder.parent)
+
     def favorite(self,ids,value):
         store=StateFile(self.manager.state/'preferences.json',{})
         saved=set(store.value.get('saved',[]))
@@ -90,7 +100,7 @@ class Workbench:
         if op=='rollback-preview':
             entry=self.entry(data.get('id'));folder=Path(entry['folder']);token=data.get('token')
             if not isinstance(token,str) or len(token)!=32 or any(c not in '0123456789abcdef' for c in token):raise ValueError('Invalid archive record.')
-            base=manager.state/'archive'/token;record=json.loads((base/'record.json').read_text())
+            base=manager.state/'archive'/token;record=json.loads((base/'record.json').read_text(encoding='utf-8'))
             if Path(record['root'])/record['id']!=folder:raise ValueError('Archive belongs to another destination.')
             result=manager.stage([base/'skill'],record['origin'].get('kind','Existing'),'Rollback of '+record.get('archived_at',''),folder.parent,[folder.parent])
             origin=record['origin']
@@ -99,6 +109,8 @@ class Workbench:
                 draft['upstream']={'0':origin['upstream']}
                 draft['baselines']={'0':manager.state/'baselines'/origin['baseline']}
             return result
+        if op=='storage':return manager.transactions.storage()
+        if op=='storage-clean':return manager.transactions.clean(data.get('review'))
         if op=='recovery-preview':return manager.transactions.preview(data.get('id'))
         if op=='recovery-apply':
             record=manager.transactions.recover(data.get('id'),data.get('expected'),data.get('mode'))
@@ -142,10 +154,9 @@ class Workbench:
                     elif action=='archive':
                         from .management import fingerprint
                         folder=Path(entry['folder'])
-                        if folder.parent!=manager.root:raise ValueError('Batch archive is available only in the managed library.')
                         expected=data.get('fingerprints',{}).get(entry['id'])
                         if expected!=fingerprint(folder):raise ValueError('Archive selection changed. Review it again.')
-                        manager.archive(dict(id=folder.name,fingerprint=expected))
+                        self.archive(entry,expected)
                     else:raise ValueError('Unknown batch action.')
                     results.append(dict(id=entry['id'],status='done'))
                 except Exception as error:results.append(dict(id=entry['id'],status='failed',message=str(error)))
@@ -173,9 +184,10 @@ class Workbench:
                 seen.add(candidate['name'])
             return result
         if op=='backup-export':return self.backup.export([self.entry(key) for key in data.get('ids',[])],data.get('settings') is True,data.get('drafts') is True)
-        if op=='backup-preview':return self.backup.preview(data,set(self.catalog.roots))
+        if op=='backup-preview':return self.backup.preview(data,self.registered_roots())
+        if op=='backup-map':return self.backup.map_destination(data,self.registered_roots())
         if op=='backup-restore':
-            result=self.backup.restore(data)
+            result=self.backup.restore(data,self.registered_roots())
             if result['restartRequired']:manager.restoreRestartRequired=True
             self.catalog.refresh(generate=False);return result
         if op=='backup-discard':
@@ -258,7 +270,7 @@ class Workbench:
             rows=[]
             for file in (manager.state/'reviewed-samples').glob('*.json'):
                 try:
-                    value=json.loads(file.read_text());rows.append(dict(id=file.stem,target=value['target'],savedAt=value['savedAt'],count=len(value['excerpts'])))
+                    value=json.loads(file.read_text(encoding='utf-8'));rows.append(dict(id=file.stem,target=value['target'],savedAt=value['savedAt'],count=len(value['excerpts'])))
                 except (ValueError,OSError,KeyError):continue
             return dict(samples=rows)
         if op in {'sample-open','sample-delete'}:
@@ -266,7 +278,7 @@ class Workbench:
             if not isinstance(token,str) or len(token)!=32 or any(c not in '0123456789abcdef' for c in token):raise ValueError('Invalid sample.')
             path=manager.state/'reviewed-samples'/(token+'.json')
             if op=='sample-delete':path.unlink();return dict(deleted=True)
-            value=json.loads(path.read_text());sample=dict(value,checkedAt=value['savedAt'],sampled=len(value['excerpts']),found=len(value['excerpts']),notes=['Explicitly saved sample; refresh live history for current coverage.'],coverage={},sources=[value['target']],partial=True,limits={},breakdown=[])
+            value=json.loads(path.read_text(encoding='utf-8'));sample=dict(value,checkedAt=value['savedAt'],sampled=len(value['excerpts']),found=len(value['excerpts']),notes=['Explicitly saved sample; refresh live history for current coverage.'],coverage={},sources=[value['target']],partial=True,limits={},breakdown=[])
             preview=uuid.uuid4().hex;self.recommendations.previews[preview]=dict(sample=sample,expires=time.time()+900)
             return dict(sample,preview=preview)
         raise ValueError('Unknown workbench action.')

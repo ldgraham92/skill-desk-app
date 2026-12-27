@@ -60,3 +60,36 @@ class RouteTests(unittest.TestCase):
   w=self.workbench();sample=dict(target='codex',scope='all',days=30,excerpts=[dict(id='prompt-1',source='codex',date='2026-09-24',text='Review the database migration.')]);self.recs.previews['review']=dict(sample=sample,expires=time.time()+900);result=w.handle(dict(op='sample-save',preview='review',provider='codex',excerpts=[dict(id='prompt-1',text='Redacted database review.')]));opened=w.handle(dict(op='sample-open',id=result['saved']));self.assertEqual(opened['excerpts'][0]['text'],'Redacted database review.');w.handle(dict(op='sample-delete',id=result['saved']));self.assertEqual(w.handle(dict(op='samples'))['samples'],[])
  def test_workspace_setting_restore_requires_restart(self):
   w=self.workbench();(self.state/'preferences.json').write_text(json.dumps(dict(theme='light')));data=w.handle(dict(op='backup-export',ids=[],settings=True));(self.state/'preferences.json').write_text(json.dumps(dict(theme='dark')));review=w.handle(dict(op='backup-preview',data=data['data']));r=w.handle(dict(op='backup-restore',id=review['id'],selections=[dict(index=0,replace=True)]));self.assertTrue(r['restartRequired']);self.assertTrue(self.m.restoreRestartRequired)
+ def test_moving_backup_requires_review_of_new_destination(self):
+  folder=self.install(); w=self.workbench()
+  data=w.backup.export([dict(name='example',folder=folder)])
+  new=self.base/'new'
+  review=w.backup.preview(data,{new})
+  key=review['id']
+  self.assertTrue(review['objects'][0]['needsDestination'])
+  selection=dict(id=key,selections=[dict(index=0,replace=True)])
+  self.assertEqual(w.backup.restore(selection)['results'][0]['status'],'failed')
+  w.backup.map_destination(dict(id=key,index=0,library=0),{new})
+  (new/'example').mkdir(parents=True)
+  self.assertEqual(w.backup.restore(selection)['results'][0]['status'],'failed')
+  w.backup.map_destination(dict(id=key,index=0,library=0),{new})
+  self.assertEqual(w.backup.restore(dict(id=key,selections=[dict(index=0)]))['results'][0]['status'],'failed')
+  self.assertEqual(w.backup.restore(selection)['results'][0]['status'],'restored')
+  self.assertEqual((new/'example/SKILL.md').read_bytes(),(folder/'SKILL.md').read_bytes())
+ def test_review_cleanup_keeps_unfinished_archives_and_baselines(self):
+  folder=self.install();w=self.workbench();t=self.m.transactions
+  old=t.begin('replace',folder,folder)
+  unfinished=t.begin('archive',folder)
+  with patch('skilldesk.transactions.time.time',return_value=time.time()-32*86400):
+   t.phase(old,'complete')
+  for name in ['archive','baselines']:
+   path=self.state/name/'example';path.mkdir(parents=True);(path/'keep').write_bytes(b'safe')
+  review=w.handle(dict(op='storage'))
+  self.assertGreater(review['eligibleBytes'],0)
+  self.assertGreater(review['archiveBytes'],0)
+  w.handle(dict(op='storage-clean',review=review['review']))
+  self.assertFalse((t.root/old['id']/'before').exists())
+  self.assertTrue((t.root/unfinished['id']/'before').exists())
+  self.assertTrue((self.state/'archive/example/keep').exists())
+  self.assertTrue((self.state/'baselines/example/keep').exists())
+  self.assertTrue((folder/'SKILL.md').exists())
