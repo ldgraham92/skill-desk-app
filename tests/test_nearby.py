@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlencode
 
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'src'))
@@ -46,7 +47,16 @@ class NearbyTests(unittest.TestCase):
     def request(self, route, body=b'', method='POST'):
         conn,_=self.sender.connection('127.0.0.1',self.receiver.port,self.receiver.fingerprint,timeout=4)
         try:
-            conn.request(method,route,body,{'Content-Type':'application/json'})
+            if route.startswith(PREFIX+'upload?'):
+                # A spent token is rejected from the headers alone. On Windows
+                # a separate body write can reset TLS before the client reads
+                # that 403. Send the entire small fixture as one TLS record.
+                chunks=[]
+                with patch.object(conn,'send',side_effect=chunks.append):
+                    conn.request(method,route,body,{'Content-Type':'application/json'})
+                conn.send(b''.join(chunks))
+            else:
+                conn.request(method,route,body,{'Content-Type':'application/json'})
             response=conn.getresponse();return response.status,response.read()
         finally:self.sender.close_connection(conn)
 
@@ -145,6 +155,8 @@ class NearbyTests(unittest.TestCase):
         self.assertEqual(self.request(route,self.raw)[0],200)
         self.assertEqual(self.receiver.received,self.raw)
         self.assertEqual(self.request(route,self.raw)[0],403)
+        self.assertEqual(self.receiver.received,self.raw)
+        self.assertIsNone(self.receiver.pending)
 
     def test_idle_expiry_and_update_gate(self):
         class Active:
