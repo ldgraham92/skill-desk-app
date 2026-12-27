@@ -74,10 +74,19 @@ pub async fn update_check(window:tauri::WebviewWindow,app:tauri::AppHandle)->Res
     run_check(app).await;
     Ok(())
 }
-async fn run_check(app:tauri::AppHandle) {
-    if app.state::<Updates>().working.swap(true,Ordering::SeqCst) {return;}
-    if let Err(e)=check(&app).await {status(&app,json!({"phase":"error","message":e}));}
+async fn run_check(app:tauri::AppHandle) -> bool {
+    if app.state::<Updates>().working.swap(true,Ordering::SeqCst) {return false;}
+    let result = check(&app).await;
+    if let Err(ref e) = result {
+        status(&app, json!({"phase":"error","message":e}));
+    } else if let Ok(parent) = app.path().app_data_dir() {
+        let _ = std::fs::create_dir_all(&parent);
+        let current = app.state::<Updates>().status.lock().unwrap().clone();
+        let _ = std::fs::write(parent.join("update-check.json"),
+            json!({"checked":now_seconds(),"status":current}).to_string());
+    }
     app.state::<Updates>().working.store(false,Ordering::SeqCst);
+    result.is_ok()
 }
 async fn service(app:&tauri::AppHandle,action:&str)->Result<Value,String> {
     let (url,token)=app.state::<Updates>().connection.lock().unwrap().clone();
@@ -122,20 +131,38 @@ async fn install(app:&tauri::AppHandle)->Result<(),String> {
     }
     app.restart();
 }
+fn now_seconds() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
+}
+
 pub fn automatic(app:tauri::AppHandle) {
     if cfg!(debug_assertions) && std::env::var("SKILL_DESK_TEST_MODE").as_deref()==Ok("1") { return; }
     tauri::async_runtime::spawn(async move {
+        let mut recent = None;
+        let mut failures: u32 = 0;
         loop {
-            let path=app.path().app_data_dir().ok().map(|p|p.join("update-check.json"));
-            let now=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
-            let cached=path.as_ref().and_then(|p|std::fs::read_to_string(p).ok()).and_then(|s|serde_json::from_str::<Value>(&s).ok()).unwrap_or(json!({}));
-            let previous=cached["checked"].as_u64().unwrap_or(0);
-            if app.state::<Updates>().status.lock().unwrap()["phase"]=="idle" && cached["status"]["phase"]=="available" && cached["status"]["version"]!=app.package_info().version.to_string() {status(&app,cached["status"].clone());}
-            if now.saturating_sub(previous)>=86400 {
-                run_check(app.clone()).await;
-                if let Some(p)=&path { if let Some(parent)=p.parent(){let _=std::fs::create_dir_all(parent);}let _=std::fs::write(p,json!({"checked":now,"status":app.state::<Updates>().status.lock().unwrap().clone()}).to_string()); }
+            let cached = app.path().app_data_dir().ok()
+                .and_then(|p| std::fs::read_to_string(p.join("update-check.json")).ok())
+                .and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or(json!({}));
+            let phase = cached["status"]["phase"].as_str();
+            if matches!(phase, Some("current" | "available")) {
+                recent = recent.max(cached["checked"].as_u64().filter(|at| *at <= now_seconds()));
             }
-            tokio::time::sleep(Duration::from_secs(86400)).await;
+            if app.state::<Updates>().status.lock().unwrap()["phase"]=="idle"
+                && phase==Some("available") && cached["status"]["version"]!=app.package_info().version.to_string() {
+                status(&app,cached["status"].clone());
+            }
+            let wait = crate::update_schedule::delay(now_seconds(), recent, 0);
+            if wait > 0 {
+                tokio::time::sleep(Duration::from_secs(wait)).await;
+            } else if run_check(app.clone()).await {
+                recent = Some(now_seconds());
+                failures = 0;
+            } else {
+                failures = failures.saturating_add(1);
+                let retry = crate::update_schedule::delay(now_seconds(), recent, failures);
+                tokio::time::sleep(Duration::from_secs(retry)).await;
+            }
         }
     });
 }

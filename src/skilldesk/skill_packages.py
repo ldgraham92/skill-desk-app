@@ -116,7 +116,7 @@ def import_package(manager, data, target_root=None, conflict_roots=None, selecte
         result['package'] = True
         seen = set()
         for candidate, entry in zip(result['candidates'], entries):
-            candidate['harnesses'] = [h for h in entry.get('harnesses', []) if h in ('codex', 'claude')]
+            candidate['harnesses'] = [h for h in entry.get('harnesses', []) if h in ('codex', 'claude', 'opencode', 'cursor')]
             if candidate['name'].casefold() in seen:
                 candidate['conflict'] = 'Duplicate name in this package. Import copies separately into different providers.'
             seen.add(candidate['name'].casefold())

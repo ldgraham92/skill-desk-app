@@ -4,6 +4,7 @@ use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, menu::{Menu, MenuItem}, t
 use tauri_plugin_shell::{ShellExt, process::{CommandChild, CommandEvent}};
 
 mod updates;
+mod update_schedule;
 struct Service(Mutex<Option<CommandChild>>);
 fn stop(app: &tauri::AppHandle) {
     if let Some(mut child) = app.state::<Service>().0.lock().unwrap().take() {

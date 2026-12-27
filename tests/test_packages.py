@@ -90,3 +90,9 @@ class PackageTests(unittest.TestCase):
         self.manager.install({'draft':preview['draft'],'candidate':'0'})
         self.assertTrue((target/'safe/SKILL.md').is_file())
         self.assertFalse(self.manager.root.exists())
+
+    def test_all_agent_labels_round_trip(self):
+        labels=['opencode','cursor','codex','claude']
+        package=export_package([dict(folder=self.skill('multi'),harnesses=labels)])
+        preview=import_package(self.manager,package)
+        self.assertEqual(preview['candidates'][0]['harnesses'],labels)

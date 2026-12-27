@@ -19,6 +19,7 @@
   let notice = document.getElementById('app-update-notice');
   if (!notice) {
     const style = document.createElement('style');
+    style.nonce = document.querySelector('style[nonce]')?.nonce || '';
     style.textContent = `
       .sidebar .workflow { min-height:0; overflow-y:auto; }
       #app-update-notice { margin-top:auto; padding-top:20px; flex-shrink:0; }
