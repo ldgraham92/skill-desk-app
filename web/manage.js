@@ -603,10 +603,22 @@ document.addEventListener('click', async (e) => {
       b.textContent = 'Stopping…';
     }
     if (b.id === 'retry-job' && lastJobRequest) {
-      b.disabled = true;
+      if (pendingWorkspaceRequests) return;
       const request = lastJobRequest;
+      const controls = b.closest('.manage-actions');
+      controls.hidden = true;
+      const message = $('#form-message');
+      message.className = '';
+      message.setAttribute('role', 'status');
+      message.textContent = 'Retrying…';
       clearJobStatus();
-      await startJob(request.action, { ...request.payload, requestId: crypto.randomUUID() });
+      try {
+        await startJob(request.action, { ...request.payload, requestId: crypto.randomUUID() });
+      } finally {
+        // If the POST failed, the original dialog still owns these controls.
+        controls.hidden = false;
+        message.setAttribute('role', 'alert');
+      }
     }
     if (b.id === 'edit-job-input' && lastJobRequest) {
       const action = lastJobRequest.action;
