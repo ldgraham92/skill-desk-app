@@ -62,3 +62,15 @@ def text_result(stdout):
             from .providers import generation_error
             raise RuntimeError(generation_error('opencode',message))
     return ''.join(e.get('part',{}).get('text','') for e in events if e.get('type')=='text')
+
+
+def require_v2():
+    from .providers import executable
+    cli = executable('opencode')
+    if cli:
+        with tempfile.TemporaryDirectory(prefix='skilldesk-version-') as work:
+            result = run_process(command_prefix(cli)+['--version'], cwd=work, capture_output=True,
+                                 text=True, encoding='utf-8', timeout=8, **subprocess_options())
+        if not result.returncode and re.search(r'(?<![\d.])2\.\d+\.\d+',result.stdout):
+            return
+    raise ValueError('OpenCode explicit-only skills need a verified V2 CLI. Configure skill permissions manually on older versions.')

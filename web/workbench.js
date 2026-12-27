@@ -411,3 +411,70 @@ function filterExcerpts() {
     $('#filter-count').textContent =
       shown + ' of ' + usageSample.excerpts.length + ' excerpts visible';
 }
+
+document.addEventListener('click', async (e) => {
+  const id = e.target.closest('[data-sync]')?.dataset.sync;
+  if (!id) return;
+  const item = manageData.installed.find((s) => s.id === id);
+  const copies = manageData.installed.filter((s) => s.name === item.name);
+  showDialog(
+    dialogHeader('Sync copies') +
+      `<label>Source copy<select id="sync-source">${copies.map((s) => `<option value="${esc(s.id)}" ${s.id === id ? 'selected' : ''}>${esc(s.location)}</option>`).join('')}</select></label><p>Choose destinations. Review all changes, including agent settings, before replacing a copy.</p><div id="sync-targets"></div><button class="button" id="sync-review">Preview changes</button><p id="form-message" role="alert"></p>`,
+  );
+  const source = $('#sync-source');
+  source.onchange = () => {
+    $('#sync-targets').innerHTML = copies
+      .filter((s) => s.id !== source.value)
+      .map(
+        (s) =>
+          `<label class="checkbox-label"><input type="checkbox" data-sync-target="${esc(s.id)}" ${s.linked ? 'disabled' : ''}>${esc(s.location)}${s.linked ? ' (linked)' : ''}</label>`,
+      )
+      .join('');
+  };
+  source.onchange();
+  $('#sync-review').onclick = async (e) => {
+    e.target.disabled = true;
+    try {
+      const targets = [...modal.querySelectorAll('[data-sync-target]:checked')].map(
+        (x) => x.dataset.syncTarget,
+      );
+      const { reviews } = await maintApi('sync-review', { source: source.value, targets });
+      showDialog(
+        dialogHeader('Review copy replacements') +
+          `<p>Selected copies will be archived before replacement. Agent-specific settings will also be replaced.</p>${reviews.map((r, i) => `<article class="readiness-entry"><p class="source-path">${esc(r.destination)}</p>${r.fileChanges.map((f) => `<details><summary>${r.removed.includes(f.file) ? 'Remove' : r.added.includes(f.file) ? 'Add' : 'Change'} ${esc(f.file)}</summary><pre class="skill-preview">${esc(f.diff)}</pre></details>`).join('') || 'Already identical'}<label class="checkbox-label"><input data-accept-sync="${i}" type="checkbox" ${r.fileChanges.length ? '' : 'disabled'}>Replace this copy</label></article>`).join('')}<button class="button primary" id="sync-apply">Archive and replace selected</button><p id="form-message" role="alert"></p>`,
+      );
+      const cleanup = () =>
+        Promise.all(reviews.map((r) => api('/api/discard', { draft: r.draft }))).catch((err) =>
+          toast(err.message),
+        );
+      modal.addEventListener('close', cleanup, { once: true });
+      $('#sync-apply').onclick = async (ev) => {
+        const selected = [...modal.querySelectorAll('[data-accept-sync]:checked')];
+        if (!selected.length) return errorMessage('Select a reviewed copy.');
+        ev.target.disabled = true;
+        try {
+          for (const box of selected) {
+            const r = reviews[Number(box.dataset.acceptSync)];
+            await api('/api/replace', {
+              draft: r.draft,
+              candidate: '0',
+              fingerprint: r.fingerprint,
+            });
+            box.disabled = true;
+            box.checked = false;
+            box.parentElement.textContent = 'Replaced and archived';
+          }
+          await loadManage();
+          modal.close();
+          toast('Selected copies updated');
+        } catch (err) {
+          errorMessage(err.message);
+          ev.target.disabled = false;
+        }
+      };
+    } catch (err) {
+      errorMessage(err.message);
+      e.target.disabled = false;
+    }
+  };
+});

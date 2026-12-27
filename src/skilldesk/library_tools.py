@@ -119,12 +119,18 @@ def quality(folder,agents=None):
     if meta.get('disable-model-invocation') is True and details['invocation']=='Automatic or explicit' and (folder/'agents/openai.yaml').exists():issue('invocation-conflict','Explicit-only frontmatter and OpenAI automatic invocation policy disagree.')
     common={'name','description','license','compatibility','metadata','allowed-tools','disable-model-invocation','user-invocable','argument-hint','model','context','agent','hooks','icon','color','slash'}
     standard={'name','description','license','compatibility','metadata','allowed-tools'}
-    supported={'codex':standard,'claude':standard|{'disable-model-invocation','user-invocable','argument-hint','model','context','agent','hooks'},'cursor':standard|{'disable-model-invocation','icon','color'},'opencode':standard|{'slash'}}
+    supported={'codex':standard,'claude':standard|{'disable-model-invocation','user-invocable','argument-hint','model','context','agent','hooks'},'cursor':standard|{'disable-model-invocation','icon','color'},'opencode':standard|{'slash','disable-model-invocation'}}
     for agent in (agents or []):
         for key in set(meta)-supported.get(agent,common):issue('agent-field',str(key)+' is not in the documented '+agent+' field set. Verify behavior before relying on it.')
     for key in meta:
         if key not in common:issue('unknown-metadata','Unrecognized frontmatter field: '+str(key)+'. Check support in the destination agent.')
-    if 'opencode' in (agents or []) and meta.get('disable-model-invocation'):issue('opencode-invocation','OpenCode does not use disable-model-invocation. V2 supports metadata.opencode/autoinvoke: false; older versions need their own permission configuration.')
+    if 'opencode' in (agents or []):
+        custom=meta.get('metadata',{})
+        flag=custom.get('opencode/autoinvoke') if isinstance(custom,dict) else None
+        if flag is not None and type(flag) is not bool:
+            issue('opencode-invocation','Use true or false for metadata.opencode/autoinvoke.')
+        elif flag is False or meta.get('disable-model-invocation'):
+            issue('opencode-invocation','OpenCode V2 uses metadata.opencode/autoinvoke before disable-model-invocation. Older versions need permission configuration.')
     names={};references=[]
     for name in inventory(folder):
         checkpoint();path=folder/name;folded=unicodedata.normalize('NFC',name).casefold()

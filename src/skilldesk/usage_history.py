@@ -134,7 +134,7 @@ def representative(rows, limit):
     return result
 
 
-def scan(selected, days=30, locations=None, now=None, project_path=None, deep=False, registered_projects=None, exclusions=None):
+def scan(selected, days=30, locations=None, now=None, project_path=None, deep=False, registered_projects=None, exclusions=None, invocation_names=None):
     if not isinstance(selected, list) or not selected or len(selected)>3 or any(not isinstance(x,str) or x not in LABELS for x in selected) or len(set(selected))!=len(selected):
         raise ValueError('Choose one or more supported history sources.')
     if type(days) is not int or days not in {7, 30, 90}: raise ValueError('Choose 7, 30 or 90 days.')
@@ -150,6 +150,7 @@ def scan(selected, days=30, locations=None, now=None, project_path=None, deep=Fa
     current_file=None
     included_files=set()
     eligible=0
+    invocations = {}
     def project_info(cwd):
         if not isinstance(cwd,str) or not cwd: return '',None
         if cwd in project_cache: return project_cache[cwd]
@@ -180,6 +181,19 @@ def scan(selected, days=30, locations=None, now=None, project_path=None, deep=Fa
         if project_path is not None and not project_matches(cwd, project_path):
             coverage[source]['scopeExcluded']+=1
             if not isinstance(cwd,str) or not cwd: excluded_unknown += 1
+            return
+        if invocation_names is not None:
+            pattern = (r'(?<![\w$])\$([a-z0-9][a-z0-9-]{0,62})(?![\w-])' if source=='codex'
+                       else r'^\s*(?:<command-name>)?/([a-z0-9][a-z0-9-]{0,62})(?=\s|$|</command-name>)')
+            for name in set(re.findall(pattern,text)) & invocation_names.get(source,set()):
+                key = (source,name,int(when))
+                if key in seen: continue
+                seen[key] = True
+                day = datetime.fromtimestamp(when,timezone.utc).date().isoformat()
+                row = invocations.setdefault((source,name),dict(agent=source,name=name,count=0,lastUse=day))
+                row['count'] += 1
+                row['lastUse'] = max(row['lastUse'],day)
+                eligible += 1
             return
         text = redact(text)
         if len(text)<12 or text.startswith(('<environment_context>', '<turn_aborted>', '<local-command-', '<command-name>')):
@@ -396,6 +410,9 @@ def scan(selected, days=30, locations=None, now=None, project_path=None, deep=Fa
             else: notes.append('History exists for '+LABELS[source]+', but no eligible prompts were found in this timeframe and scope.')
     if remaining<=0: notes.append('Read limit reached; this is a partial sample.')
     if excluded_unknown: notes.append('Some prompts had no identifiable repository and were excluded from this project-only sample.')
+    if invocation_names is not None:
+        return dict(counts=sorted(invocations.values(), key=lambda r:(-r['count'],r['name'])),coverage=coverage,
+                    notes=notes,days=days)
     if project_path is not None and not rows: notes.append('No prompts matched this repository. Try a longer timeframe or explicitly choose All projects.')
     breakdown=[dict(date=day,project=project,found=count) for (day,project),count in sorted(Counter((datetime.fromtimestamp(r['timestamp'],timezone.utc).strftime('%Y-%m-%d'),r.get('project') or 'Project unknown') for r in rows).items(),reverse=True)]
     sampled=representative(rows,MAX_EXCERPTS)
