@@ -7,8 +7,9 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import Mock, patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
-from skilldesk.job_control import cancellation, run_process, Cancelled
+from skilldesk.job_control import cancellation, run_process, Cancelled, stop_process
 from skilldesk.management import Manager
 
 class JobTests(unittest.TestCase):
@@ -63,6 +64,23 @@ class JobTests(unittest.TestCase):
             watcher.join(3);self.assertTrue(pidfile.exists());pid=int(pidfile.read_text())
             try: self.assertEqual(psutil.Process(pid).status(),psutil.STATUS_ZOMBIE)
             except psutil.NoSuchProcess:pass
+
+    @unittest.skipIf(os.name=='nt','POSIX process group cleanup')
+    def test_final_signal_denied_for_exiting_group(self):
+        import psutil
+        process=Mock(pid=4312, returncode=-15)
+        child=Mock(pid=4313)
+        for status in (None,psutil.STATUS_ZOMBIE,psutil.STATUS_RUNNING):
+            with self.subTest(status=status), \
+                    patch('os.killpg',side_effect=[None, PermissionError(1,'Operation not permitted')]) as send, \
+                    patch('psutil.process_iter',return_value=[child] if status else []), \
+                    patch('os.getpgid',return_value=process.pid):
+                child.status.return_value=status
+                if status==psutil.STATUS_RUNNING:
+                    with self.assertRaises(PermissionError): stop_process(process)
+                else:
+                    stop_process(process)
+                self.assertEqual(send.call_count,2)
 
     def test_cancel_after_staging_discards_only_new_preview(self):
         with tempfile.TemporaryDirectory() as tmp:
