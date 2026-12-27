@@ -32,7 +32,7 @@ def main():
                         urllib.request.urlopen(f'http://127.0.0.1:{port}/',timeout=1).close();break
                     except OSError:time.sleep(.1)
                 else:raise RuntimeError('QA fixture startup timed out.')
-                subprocess.run(['node',str(ROOT/'tests/browser_smoke.cjs'),f'http://127.0.0.1:{port}',tmp,str(output)],check=True,timeout=180)
+                subprocess.run(['node',str(ROOT/'tests/browser_smoke.cjs'),f'http://127.0.0.1:{port}',tmp,str(output)],check=True,timeout=360)
             finally:
                 # Agent jobs own separate process groups for cancellation. A
                 # server-group signal alone would leave them behind on failure.

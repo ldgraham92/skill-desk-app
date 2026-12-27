@@ -28,7 +28,7 @@ function scopeBar() {
 async function loadProjects() {
   projectData = await api('/api/projects');
   if (projectSelection && !selectedProject()) projectSelection = '';
-  if (view === 'manage' && !modal.open) renderManage();
+  if (view === 'manage' && !modal.open) refreshView(renderManage);
 }
 
 function displaySkillName(name) {

@@ -1,5 +1,6 @@
 """Real loopback requests to an isolated app with no live providers."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import http.client
 import json
 from pathlib import Path
@@ -15,12 +16,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'src'))
 from skilldesk import skill_desk as app
 
 
-class HttpTests(unittest.TestCase):
+class HttpFixture(unittest.TestCase):
+    serve_forever = staticmethod(app.ThreadingHTTPServer.serve_forever)
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name).resolve()
         self.enterContext(patch.object(Path, 'home', return_value=self.home))
+        self.enterContext(patch.dict('os.environ', HOME=str(self.home), USERPROFILE=str(self.home),
+                                     CODEX_HOME=str(self.home/'.codex'), CLAUDE_CONFIG_DIR=str(self.home/'.claude'),
+                                     XDG_CONFIG_HOME=str(self.home/'.config'), SKILL_DESK_HOME=str(self.home/'state')))
         self.enterContext(patch.object(app, 'UPDATE_GATE', app.UpdateGate()))
         self.enterContext(patch.object(app, 'AUTHOR', autospec=True))
         self.root = self.home/'skills'
@@ -28,8 +33,12 @@ class HttpTests(unittest.TestCase):
         self.catalog = app.Catalog(self.root, self.home/'cache')
         self.manager = app.Manager(self.root, app.AUTHOR, state=self.home/'state')
         self.addCleanup(self.manager.temporary.cleanup)
+        self.enterContext(self.start_server(self.manager))
+
+    @contextmanager
+    def start_server(self, manager):
         ready = threading.Event()
-        run = app.ThreadingHTTPServer.serve_forever
+        run = self.serve_forever
 
         def start(server):
             self.server = server
@@ -37,13 +46,17 @@ class HttpTests(unittest.TestCase):
             ready.set()
             run(server, poll_interval=.02)
 
-        self.enterContext(patch.object(app.ThreadingHTTPServer, 'serve_forever', start))
-        thread = threading.Thread(target=app.serve, args=(self.catalog, 0, False, self.manager), daemon=True)
-        thread.start()
-        self.assertTrue(ready.wait(4))
-        self.addCleanup(thread.join, 3)
-        self.addCleanup(self.server.shutdown)
-        self.token = re.search(rb'window.skillDeskToken="([^"]+)"', self.request('/')[1]).group(1).decode()
+        with patch.object(app.ThreadingHTTPServer, 'serve_forever', start):
+            thread = threading.Thread(target=app.serve, args=(self.catalog, 0, False, manager), daemon=True)
+            thread.start()
+            self.assertTrue(ready.wait(4))
+            try:
+                self.token = re.search(rb'window.skillDeskToken="([^"]+)"', self.request('/')[1]).group(1).decode()
+                yield
+            finally:
+                self.server.shutdown()
+                thread.join(3)
+                self.assertFalse(thread.is_alive())
 
     def request(self, path, data=None, **headers):
         conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
@@ -52,13 +65,22 @@ class HttpTests(unittest.TestCase):
                 headers = {'Content-Type': 'application/json', 'Origin': f'http://127.0.0.1:{self.port}',
                            'X-Skill-Desk-Token': self.token, **headers}
                 headers = {k:v for k,v in headers.items() if v is not None}
-            conn.request('GET' if data is None else 'POST', path,
-                         None if data is None else json.dumps(data), headers)
+            # http.client normally sends headers and body separately. For early
+            # rejections Windows can reset the connection on that second write.
+            # Write the whole fixture request once, including any invalid body.
+            chunks = []
+            with patch.object(conn, 'send', side_effect=chunks.append):
+                conn.request('GET' if data is None else 'POST', path,
+                             None if data is None else json.dumps(data), headers)
+            conn.send(b''.join(chunks))
             response = conn.getresponse()
+            self.response_headers = response.headers
             return response.status, response.read()
         finally:
             conn.close()
 
+
+class HttpTests(HttpFixture):
     def test_slow_readiness(self):
         started, finish = threading.Event(), threading.Event()
         def slow():
@@ -157,3 +179,167 @@ class HttpTests(unittest.TestCase):
         self.post('replace',draft=review['draft'],candidate='0',fingerprint=review['fingerprint'])
         self.assertFalse(policy.exists())
         self.assertEqual(next((self.manager.state/'archive').glob('*/skill/policy.txt')).read_bytes(),b'different')
+
+    def test_every_action_enforces_request_envelope(self):
+        actions = """
+        update-prepare update-resume native-test-report workbench provider-models provider-test
+        exit-finish exit-review exit-choice exit-poll descriptions readiness diagnostics job-cancel
+        feedback-preview recommendation-choice installation-rate installation-undo-preview
+        installation-undo project-notes project-add project-remove usage-preview usage-deep-preview
+        usage-discard recommend preferences provider nearby-start nearby-status nearby-stop
+        nearby-probe nearby-decide nearby-send package-export package-save collection-save
+        package-preview nearby-preview collection-preview draft-edit draft-validate draft-file
+        draft-revision draft-save draft-revise saved-drafts draft-reopen draft-delete draft-resume
+        library-health copy-comparison duplicate-preview multi-copy-preview copy-preview create
+        import install replace comparison discard archive restore
+        """
+        for action in actions.split():
+            path = '/api/'+action
+            with self.subTest(action=action):
+                for token in (None,'wrong'):
+                    self.assertEqual(self.request(path,{},**{'X-Skill-Desk-Token':token})[0],403)
+                self.assertEqual(self.request(path,[])[0],400)
+                self.assertEqual(self.request(path,{},**{'Content-Length':'134000001'})[0],413)
+                self.assertEqual(self.request(path,{},**{'Content-Type':'text/plain'})[0],415)
+
+    def test_action_limits_and_invalid_fields(self):
+        for name, limit in (('preferences',350_000), ('draft-edit',600_000), ('draft-validate',600_000),
+                            ('workbench',134_000_000), ('package-preview',134_000_000)):
+            with self.subTest(name=name):
+                self.assertEqual(self.request('/api/'+name,{},**{'Content-Length':str(limit+1)})[0],413)
+        for name, data in [('workbench',dict(op=['archive'])), ('preferences',dict(theme='invalid')),
+                           ('archive',dict(id='absent')), ('nearby-decide',dict(accept='true')),
+                           ('project-add',dict(path='')), ('exit-choice',dict(choice='unknown'))]:
+            with self.subTest(name=name):
+                self.assertEqual(self.request('/api/'+name,data)[0],400)
+        self.assertEqual(self.request('/api/not-registered',{})[0],404)
+        self.assertFalse((self.manager.state/'preferences.json').exists())
+
+    def test_request_authority_and_registration(self):
+        repo = self.home/'repo'
+        (repo/'.git').mkdir(parents=True)
+        data=dict(path=str(repo),name='Synthetic project')
+        for headers in ({'Host':'invalid.example'},{'Origin':'null'},{'Origin':'https://untrusted.example'}):
+            self.assertEqual(self.request('/api/project-add',data,**headers)[0],403)
+            self.assertEqual(json.loads(self.request('/api/projects')[1]),[])
+        project=self.post('project-add',**data)
+        self.assertEqual(project['path'],str(repo.resolve()))
+        self.post('project-notes',id=project['id'],agent='codex',notes='Check local files')
+        self.post('project-remove',id=project['id'])
+        self.assertEqual(json.loads(self.request('/api/projects')[1]),[])
+
+    def test_concurrent_install_and_reviewed_undo(self):
+        drafts=[self.manager.prepare(dict(content=self.text)) for _ in range(2)]
+        with ThreadPoolExecutor(2) as pool:
+            jobs=[pool.submit(self.request,'/api/install',dict(draft=d['draft'],candidate='0')) for d in drafts]
+            self.assertEqual(sorted(job.result()[0] for job in jobs),[200,400])
+        for d in drafts:self.post('discard',draft=d['draft'])
+        record=json.loads(self.request('/api/installation-history')[1])[0]
+        self.post('installation-rate',id=record['id'],rating='useful')
+        preview=self.post('installation-undo-preview',id=record['id'])
+        self.post('installation-undo',preview=preview['preview'])
+        self.assertFalse((self.root/'fixture').exists())
+
+    text='---\nname: fixture\ndescription: Verify the test fixture\n---\nInstructions.'
+
+    def job(self, action, **data):
+        key=self.post(action,**data)['job']
+        for _ in range(200):
+            result=json.loads(self.request('/api/jobs/'+key)[1])
+            if result['status']!='running':break
+            time.sleep(.01)
+        self.assertEqual(result['status'],'complete',result)
+        return result['result']
+
+    def test_draft_edit_replace_reopen_and_packages(self):
+        draft=self.job('import',content=self.text)
+        key=dict(draft=draft['draft'],candidate='0')
+        self.assertEqual(self.post('draft-file',**key,file='SKILL.md')['content'],self.text)
+        edit=dict(**key,original=self.text,content=self.text+' Edited.')
+        self.assertTrue(self.post('draft-validate',**edit)['valid'])
+        self.post('draft-edit',**edit)
+        self.assertIn('Edited',self.post('draft-revision',**key)['diff'])
+        saved=self.post('draft-save',**key)['saved']
+        self.assertTrue(self.post('saved-drafts')['drafts'])
+        self.post('draft-resume',**key)
+        self.post('install',**key)
+        new=self.post('draft-reopen',id=saved)
+        replacement=dict(draft=new['draft'],candidate='0')
+        review=self.post('comparison',**replacement)
+        self.post('replace',**replacement,fingerprint=review['fingerprint'])
+        self.post('draft-delete',id=saved)
+        export=self.post('package-export',ids=['fixture'])['export']
+        package=self.manager.package_exports[export]
+        self.assertTrue(self.post('package-preview',data=package['data'])['package'])
+        self.assertTrue(Path(self.post('package-save',export=export)['path']).is_file())
+        self.post('duplicate-preview',id='fixture',name='different',target='cursor')
+        self.post('multi-copy-preview',id='fixture',targets=['claude','cursor'])
+        self.post('copy-comparison',left='fixture',right='fixture')
+        self.post('copy-preview',id='fixture',target='claude')
+        self.job('library-health')
+
+    def test_collections_preferences_and_feedback(self):
+        collection=json.loads(self.request('/api/collections')[1])[0]
+        name=collection['skills'][0]['name']
+        preview=self.post('collection-preview',collection=collection['id'],names=[name])
+        self.post('discard',draft=preview['draft'])
+        self.post('collection-save',collection=collection['id'])
+        self.post('recommendation-choice',agent='codex',status='saved',skill=collection['id']+':'+name)
+        self.post('feedback-preview',kind='Idea',title='Feature',message='Test this')
+        self.post('preferences',theme='light')
+        self.assertEqual(json.loads(self.request('/api/preferences')[1])['theme'],'light')
+        self.post('workbench',op='overview')
+        self.post('workbench',op='search',query={'text':'test'})
+        self.post('exit-poll')
+        self.post('exit-finish')
+        self.post('update-prepare')
+        self.post('update-resume')
+        with patch.dict('os.environ',SKILL_DESK_TEST_MODE='1',SKILL_DESK_NATIVE_TEST_REPORT=str(self.home/'native')):
+            self.post('native-test-report',passed=True)
+            self.assertTrue(json.loads((self.home/'native').read_bytes())['passed'])
+
+    def test_agent_and_history_routes_with_fake_providers(self):
+        app.AUTHOR.label='Codex'
+        app.AUTHOR.select.return_value={'name':'codex'}
+        app.AUTHOR.test_connection.return_value={'connectionTest':True}
+        app.AUTHOR.return_value={'skill_md':self.text}
+        self.post('provider',provider='codex')
+        self.job('provider-test')
+        self.job('create',brief='Create a fixture')
+        with patch('skilldesk.providers.executable',return_value='fixture'),patch('skilldesk.opencode_support.models',return_value=[]):
+            self.job('provider-models')
+        with patch.object(app,'diagnostic_report',return_value={'version':'test'}):
+            self.post('diagnostics')
+        with patch.object(self.manager,'revise_draft',return_value={'draft':'fixture'}):
+            self.job('draft-revise',draft='fixture',candidate='0',instruction='Review')
+        with patch.object(app.Recommendations,'preview',return_value={'excerpts':[]}):
+            self.job('usage-deep-preview',target='codex')
+            self.post('usage-preview',target='codex')
+        self.post('usage-discard')
+        with patch.object(app.Recommendations,'prepare',return_value={}),patch.object(app.Recommendations,'run',return_value={'summary':'Review'}):
+            self.job('recommend')
+        job=next(iter(self.manager.jobs))
+        self.post('job-cancel',job=job)
+        self.assertEqual(self.request('/api/descriptions',dict(action='start'))[0],400)
+        with patch.object(app.Descriptions,'control',return_value={'running':True}):
+            self.assertTrue(self.post('descriptions',action='start')['running'])
+
+    def test_nearby_routes_with_synthetic_transport(self):
+        from unittest.mock import Mock
+        import base64
+        fake=Mock(active=False)
+        self.manager.nearby=fake
+        fake.start.return_value={'active':True}
+        fake.stop.return_value={'active':False}
+        peer=fake.current.return_value
+        for call in (peer.probe,peer.decide,peer.send):call.return_value={'ok':True}
+        self.post('nearby-start',mode='receive')
+        self.post('nearby-status')
+        self.post('nearby-probe',address='127.0.0.1')
+        self.post('nearby-decide',accept=True,id='fixture')
+        self.manager.package_exports={'test':{'data':'fixture'}}
+        self.post('nearby-send',export='test',peer='local',confirmed=True)
+        peer.received=base64.b64decode(app.bundled_collections.package(app.PROJECT,'ai-hero')['data'])
+        self.post('nearby-preview')
+        self.post('nearby-stop')
+        peer.probe.assert_called_once_with('127.0.0.1')

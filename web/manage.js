@@ -181,8 +181,8 @@ async function loadManage(background = false) {
     manageData = next;
     if (signature !== lastManage && typeof installedWorkspace === 'function') searchKey = '';
     if (view === 'manage' && !modal.open && signature !== lastManage) {
-      if (!background) renderManage();
-      else if (manageTab === 'installed') refreshView(renderManage);
+      if (manageTab === 'installed') refreshView(renderManage);
+      else if (!background) renderManage();
     }
     if (!modal.open) lastManage = signature;
     if (!background) renderProviderControls();
