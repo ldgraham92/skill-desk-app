@@ -271,6 +271,28 @@ const [url,fixture,out]=process.argv.slice(2);
   assert.ok(await page.locator('#add-skills-menu').evaluate(el=>el.open));
   await page.locator('#add-skills-menu summary').press('Enter');await page.locator('#search').fill('');
  });
+ await checked('Late favorite responses keep focus and scroll on the new selection',async()=>{
+  await page.locator('[data-view="all"]').press('Enter');
+  await page.locator('.skill-row').first().press('Enter');
+  const last=page.locator('.skill-row').last();
+  let release;
+  const held=new Promise(resolve=>{release=resolve;});
+  await page.route('**/api/preferences',async route=>{await held;await route.continue();},{times:1});
+  const writing=page.waitForRequest('**/api/preferences');
+  await page.locator('#save').click();
+  const pending=await writing;
+  await last.press('Enter');await last.focus();
+  const id=await last.getAttribute('data-skill');
+  const top=await page.locator('.skill-list').evaluate(el=>el.scrollTop);
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.skill),id);
+  const completed=page.waitForResponse(response=>response.request()===pending);
+  release();
+  assert.ok((await completed).ok());
+  await page.locator('#toast').filter({hasText:'Saved list updated'}).waitFor();
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.skill),id);
+  assert.equal(await page.locator('.skill-list').evaluate(el=>el.scrollTop),top);
+  await page.locator('[data-view="manage"]').press('Enter');
+ });
  await checked('Invalid metadata remains visible and BOM bytes survive discovery',async()=>{
   await page.locator('[data-manage-tab="installed"]').first().click();
   const dir=fixture+'/skills/attention';fs.mkdirSync(dir);fs.writeFileSync(dir+'/SKILL.md','broken');
