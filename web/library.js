@@ -195,8 +195,9 @@ document.addEventListener('click', async (e) => {
     } catch {
       persisted = false;
     }
-    render();
-    $('#save')?.focus();
+    // A newer view already rendered from the updated saved list. A late
+    // response must not redraw it or move focus back to its Save button.
+    if (b.isConnected) refreshView(render);
     toast(persisted ? 'Saved list updated' : 'Could not save favorites. Please retry.');
   } else if (b.id === 'reset') {
     view = 'all';
