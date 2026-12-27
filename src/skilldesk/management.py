@@ -105,19 +105,32 @@ def validate_folder(folder):
 
 
 def discovered_instructions(root):
-    """See docs/AGENTS-AND-MODELS.md for the discovery differences."""
+    """Follow the destination loader. See docs/AGENTS-AND-MODELS.md."""
     agent = native_agent(root)
+    shared = agent == 'codex' and root.parent.name == '.agents'
+    max_depth = 10 if shared or agent == 'cursor' else 1 if agent == 'claude' else 6
+    cursor_excluded = {'node_modules', '__pycache__', 'dist', 'build'}
     for directory, children, files in os.walk(root):
         folder = Path(directory)
-        depth = len(folder.relative_to(root).parts)
-        children[:] = [name for name in children if not name.startswith('.')
-                       and not (agent == 'opencode' and name == 'node_modules')]
+        parts = folder.relative_to(root).parts
+        depth = len(parts)
         if depth and 'SKILL.md' in files:
             yield folder/'SKILL.md'
-            if agent != 'codex':
+            if agent == 'opencode':
                 children.clear()
-        if depth >= 6 or (depth and agent == 'cursor'):
+                continue
+        if depth >= max_depth:
             children.clear()
+            continue
+        # In .agents the first six levels are also visible to Codex. Only
+        # Cursor goes deeper, and it skips build trees even higher in the path.
+        if agent == 'cursor' or (shared and depth >= 6):
+            if not cursor_excluded.isdisjoint(parts):
+                children.clear()
+                continue
+            children[:] = [name for name in children if name not in cursor_excluded]
+        children[:] = [name for name in children if not name.startswith('.')
+                       and not (agent == 'opencode' and name == 'node_modules')]
 
 
 def fingerprint(folder):
