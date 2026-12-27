@@ -45,13 +45,21 @@ def timestamp(value):
 
 
 def redact(text):
-    # Best effort; the user reviews the exact payload before analysis.
-    text = re.sub(r'(?s)-----BEGIN [^-]*PRIVATE KEY-----.*?-----END [^-]*PRIVATE KEY-----', '[private key removed]', text)
-    text = re.sub(r'(?is)<(environment_context|system-reminder|instructions|permissions instructions|user_instructions|recommended_plugins)>.*?</\1>', '', text)
-    text = re.sub(r'\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{15,}|github_pat_[A-Za-z0-9_]+|glpat-[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\b', '[token removed]', text)
-    text = re.sub(r'(?i)\b(api[_-]?key|access[_-]?token|secret|password|authorization)\s*[:=]\s*["\']?[^\s,"\'}]+', r'\1=[removed]', text)
-    text = re.sub(r'\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b', '[email removed]', text)
-    text = re.sub(r'(?:[A-Za-z]:[\\/]|/(?:Users|home)/)[^\s<>"\']+', '[local path]', text)
+    # Bound even malformed blocks before matching. Include lookahead beyond the
+    # displayed excerpt so a token straddling its edge is still recognized.
+    text = text[:MAX_TEXT * 4]
+    text = re.sub(r'(?s)-----BEGIN [^-]{0,64}PRIVATE KEY-----.*?(?:-----END [^-]{0,64}PRIVATE KEY-----|\Z)', '[private key removed]', text)
+    text = re.sub(r'(?is)<(environment_context|system-reminder|instructions|permissions instructions|user_instructions|recommended_plugins)>.*?(?:</\1>|\Z)', '', text)
+    text = re.sub(r"""(?ix)(?<![\w-])
+        (?:[\w-]{1,80}[_-])?(?:api[_-]?key|access[_-]?token|secret(?:[_-]?access[_-]?key)?|password|passwd|authorization)
+        ["']?\s*(?::|=(?!=))\s*(?:bearer\s+|basic\s+)?
+        (?:"(?:\\.|[^"\\])*(?:"|\Z)|'(?:\\.|[^'\\])*(?:'|\Z)|[^\s,"'}]+)""",
+        '[removed]', text)
+    text = re.sub(r"""(?x)\b(?:sk-[\w-]{12,}|gh[pousr]_\w{15,}|github_pat_\w+|glpat-[\w-]+|
+        eyJ[\w-]+\.[\w-]+\.[\w-]+|(?:AKIA|ASIA)[A-Z0-9]{16}|xox[baprs]-[\w-]{8,}|
+        AIza[\w-]{30,}|[sr]k_live_\w{8,}|npm_\w{16,})""", '[token removed]', text)
+    text = re.sub(r'(?<![\w.+-])[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b', '[email removed]', text)
+    text = re.sub(r"""(?:\b[A-Za-z]:[\\/]|\\\\)[^\r\n<>"'|]+|/(?:Users|home)/[^\s<>"']+""", '[local path]', text)
     text = re.sub(r'(?m)^# (?:AGENTS\.md|Instructions for).*$', '', text)
     return text.strip()[:MAX_TEXT]
 

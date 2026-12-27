@@ -37,6 +37,8 @@ const [url,fixture,out]=process.argv.slice(2);
  await checked('History coverage and reviewed evidence',async()=>{
   await page.locator('[data-manage-tab="for-you"]').first().click();await page.locator('#preview-usage').click();await page.locator('.history-coverage').waitFor();
   assert.equal(await page.locator('[data-usage-text]').count(),2);assert.match(await page.locator('.history-coverage').innerText(),/2 session files found/);
+  assert.match(await page.locator('.usage-excerpts').innerText(),/Redacted/);
+  assert.doesNotMatch(await page.locator('[data-usage-text]').first().inputValue(),/synthetic/);
   await page.locator('[data-usage-text]').first().fill('Edited browser debugging request');
   await page.locator('#run-recommendations').click();await page.locator('.recommendation-row').waitFor();
   await page.locator('.recommendation-evidence summary').click();assert.match(await page.locator('.recommendation-row blockquote').innerText(),/Edited browser debugging request/);
@@ -90,7 +92,19 @@ const [url,fixture,out]=process.argv.slice(2);
   await page.locator('#create-form button[type=submit]').click();await page.locator('#cancel-job').waitFor();await page.locator('#close-dialog').click();await page.locator('#view-skill-job').click();await page.locator('#cancel-job').click();
   await page.locator('#edit-job-input').waitFor();assert.match(await page.locator('#dialog-title').innerText(),/cancelled/);
   await page.locator('#edit-job-input').click();assert.equal(await page.locator('#skill-brief').inputValue(),'FIXTURE_SLOW Verify cancellation');
-  await page.locator('#skill-brief').fill('FIXTURE_FAIL Verify error handling');await page.locator('#create-form button[type=submit]').click();await page.locator('#edit-job-input').waitFor();assert.match(await page.locator('#form-message').innerText(),/model is unavailable/);await page.locator('#retry-job').click();await page.locator('#edit-job-input').waitFor();assert.match(await page.locator('#form-message').innerText(),/model is unavailable/);
+  await page.locator('#skill-brief').fill('FIXTURE_FAIL Verify error handling');await page.locator('#create-form button[type=submit]').click();await page.locator('#edit-job-input').waitFor();assert.match(await page.locator('#form-message').innerText(),/model is unavailable/);
+  // Keep the retry POST in flight so stale failure controls cannot win the race.
+  let release;
+  const held=new Promise(resolve=>{release=resolve;});
+  await page.route('**/api/create',async route=>{await held;await route.continue();},{times:1});
+  const retry=page.waitForRequest('**/api/create');
+  await page.locator('#retry-job').click();
+  await retry;
+  try {
+   assert.equal(await page.locator('#edit-job-input').isVisible(),false);
+   assert.match(await page.locator('#form-message').innerText(),/Retrying/);
+  } finally { release(); }
+  await page.locator('#edit-job-input').waitFor();assert.match(await page.locator('#form-message').innerText(),/model is unavailable/);
   await page.locator('#edit-job-input').click();await page.locator('#skill-brief').fill('Verify browser workflow');await page.locator('#create-form button[type=submit]').click();
   await page.locator('#install-draft').waitFor();assert.match(await page.locator('#dialog-body').innerText(),/Destination:/);await page.locator('#install-draft').click();await page.locator('[data-first-step]').waitFor();await close();
  });
