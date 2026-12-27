@@ -15,6 +15,7 @@ from .nearby import Nearby
 from .management import Manager, fingerprint, metadata
 from .durable_state import atomic_json
 from .descriptions import Descriptions
+from .exit_review import ExitReview
 from .job_control import Cancelled, checkpoint
 from .skill_packages import export_package, import_package
 from . import bundled_collections
@@ -42,7 +43,7 @@ WEB_ASSETS = {
     **{'/walkthrough/'+name+'.png': ('walkthrough/'+name+'.png', 'image/png')
        for name in ('library', 'projects', 'discover', 'recommendations', 'first-step')},
     **{'/'+name: (name, 'text/css' if name.endswith('.css') else 'text/javascript')
-       for name in ('library.js', 'sync.js', 'manage.js', 'manage.css', 'workspace.js', 'onboarding.js',
+       for name in ('library.js', 'sync.js', 'exit.js', 'manage.js', 'manage.css', 'workspace.js', 'onboarding.js',
                     'experience.js', 'workbench.js', 'maintenance.js')},
 }
 
@@ -325,6 +326,7 @@ def live_html(token="", saved=None, theme="dark", nonce=None):
 def serve(catalog, port, generate, manager=None):
     manager = manager or Manager(catalog.root, AUTHOR)
     descriptions = Descriptions(catalog, manager.state, generate)
+    exits = ExitReview(manager, descriptions)
     manager.requests = threading.RLock()
     manager.nearby = Nearby()
     token = secrets.token_urlsafe(32)
@@ -484,6 +486,13 @@ def serve(catalog, port, generate, manager=None):
                         if not cli: raise ValueError('OpenCode is not installed.')
                         result=manager.job(action,payload,lambda data,progress: dict(modelList=models(cli)))
                     elif action == 'provider-test': result=manager.job(action,payload,AUTHOR.test_connection)
+                    elif action == 'exit-finish':
+                        review = exits.review()
+                        if review['running'] or review['drafts']: raise ValueError('Library work changed. Review again.')
+                        result = exits.choose('quit')
+                    elif action == 'exit-review': result = exits.review()
+                    elif action == 'exit-choice': result = exits.choose(payload.get('choice'))
+                    elif action == 'exit-poll': result = dict(decision=exits.decision)
                     elif action == 'descriptions': result = descriptions.control(payload.get('action'))
                     elif action == 'readiness': result = {'agents':check_all()}
                     elif action == 'diagnostics': result = diagnostic_report(catalog,manager,projects,AUTHOR)
@@ -713,7 +722,7 @@ def serve(catalog, port, generate, manager=None):
                         catalog.refresh(generate=False)
                     else:
                         self.json_reply(404, {'error': 'Unknown action'}); return
-                if action != 'workbench' or payload.get('op') not in {'overview','search'}:
+                if not action.startswith('exit-') and (action != 'workbench' or payload.get('op') not in {'overview','search'}):
                     catalog.notify()
                 self.json_reply(200, result)
             except Exception as e:

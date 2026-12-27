@@ -123,3 +123,38 @@ catalogEvents.onmessage = () => {
   syncCatalog();
   window.dispatchEvent(new Event('skilldesk-change'));
 };
+
+// Navigation only. Never resume a request or store agent content here.
+window.rememberLibrary = () => {
+  catalogEvents.close();
+  sessionStorage.removeItem('skill-desk-job');
+  sessionStorage.setItem(
+    'library-place',
+    JSON.stringify({
+      view,
+      selected,
+      category,
+      query,
+      manageTab,
+      projectSelection,
+      projectAgent,
+      y: scrollY,
+      top: $('.skill-list')?.scrollTop,
+    }),
+  );
+};
+async function recoverLibrary() {
+  const value = sessionStorage.getItem('library-place');
+  if (!value) return;
+  sessionStorage.removeItem('library-place');
+  const place = JSON.parse(value);
+  await Promise.all([syncCatalog(), loadManage(), loadProjects()]);
+  ({ view, selected, category, query, manageTab, projectSelection, projectAgent } = place);
+  $('#search').value = query;
+  if (view === 'manage') await selectManageTab(manageTab);
+  else render();
+  if ($('.skill-list')) $('.skill-list').scrollTop = place.top || 0;
+  scrollTo(0, place.y);
+  toast('Local service restarted. Interrupted requests were not repeated.');
+}
+recoverLibrary();

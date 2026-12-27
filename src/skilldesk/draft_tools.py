@@ -140,6 +140,7 @@ class DraftTools(AdvancedDrafts):
             temp.rename(base/token)
         except BaseException:
             shutil.rmtree(temp,ignore_errors=True);raise
+        draft.setdefault('savedCopies',{})[data['candidate']] = (tree_digest(folder),base/token)
         return dict(saved=token,name=details['name'])
 
     def saved_path(self,data):

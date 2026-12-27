@@ -127,3 +127,15 @@ class HttpTests(unittest.TestCase):
             self.assertTrue((self.root/'example').exists() and target.exists())
             self.post('restore', token=listing()['archived'][0]['token'])
             self.assertEqual((root/'example').is_symlink(), root == linked)
+
+    def test_exit_review_preserves_and_saves_drafts(self):
+        self.assertEqual(self.post('exit-review')['drafts'],0)
+        draft=self.manager.prepare(dict(content='---\nname: draft\ndescription: Test\n---\nInstructions.'))
+        review=self.post('exit-review')
+        self.assertEqual(review['drafts'],1)
+        self.post('exit-choice', choice='stay')
+        self.assertIn(draft['draft'],self.manager.drafts)
+        self.post('exit-choice', choice='save')
+        self.assertEqual(len(self.manager.saved_drafts()),1)
+        self.assertEqual(self.post('exit-review')['drafts'],0)
+        self.assertTrue(self.post('update-prepare')['ready'])
