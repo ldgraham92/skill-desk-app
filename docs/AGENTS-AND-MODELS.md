@@ -71,3 +71,34 @@ Private-server sessions persist in the CLI database. A synthetic session could b
 The model picker runs the installed CLI and supports search and manual selection. It does not infer prices from model names. If the CLI returns no model IDs, the picker explains that instead of claiming model access. The explicit connection test submits only a short synthetic JSON request and reports the result for that selection.
 
 The current installation returned an empty model list. A real `opencode/big-pickle` authoring request failed with a free-tier access rejection. This is an unresolved service/access result, separate from the passing local adapter tests.
+
+### Nested name conflicts
+
+An existing destination, including a dangling link, always blocks installation.
+For other names the preview and the final install check the selected agent's
+library. A project can have its own skills root inside a subdirectory. That
+starts a new search at depth zero.
+
+| Destination | Locations checked below its skills root |
+| --- | --- |
+| [Claude Code](https://code.claude.com/docs/en/skills#where-skills-live) | Direct children only. A nested project root such as `app/.claude/skills` is different from a category inside `.claude/skills`. |
+| [Cursor](https://cursor.com/docs/skills#nested-skill-directories) | Recursive through depth ten, including examples below another skill. Skip hidden folders, `node_modules`, `__pycache__`, `dist` and `build`. |
+| [OpenCode V2](https://github.com/anomalyco/opencode/blob/dev/services/site/src/docs/content/skills.mdx#discovery) | Grouping folders through depth six. Skip hidden folders and `node_modules`. Stop at the first `SKILL.md` on each path. |
+| [Codex host](https://github.com/openai/codex/blob/main/codex-rs/ext/skills/src/loader/discovery.rs) | Recursive through depth six, even inside a skill. System and plugin layouts have different limits. |
+
+The shared `.agents/skills` root uses the union of the Codex and Cursor walks,
+which also covers OpenCode's grouped skills. An agent-specific installation
+uses that agent's rule. A different tool reading a compatibility directory
+can still see more skills. For example, Cursor can see an example in a Claude
+library when third-party discovery is enabled.
+
+The vendor sites were inaccessible during verification. These are the
+[Claude Code guide snapshot](https://github.com/mrkhachaturov/agent-harness-docs/blob/06f7a45b72b0b1a51be917ab903a9dea52c2a59d/docs/claude-code/skills.md#where-skills-live)
+and [Cursor guide snapshot](https://github.com/RanulfoMNeto/docs/blob/5a081cf799a1f220c83ee39f654bb770d6de0bed/sources/raw/cursor/cursor.com/docs/skills.md#nested-skill-directories)
+used for the directory layouts. In an empty temporary home and project,
+Claude Code 2.1.358 returned only direct children via the Agent SDK's
+`supportedCommands()` with no prompt. Neither grouped skills nor examples
+under another skill appeared. The [Cursor SDK 1.7.0](https://www.npmjs.com/package/@cursor/sdk/v/1.7.0)
+local skills loader (`loadWatchedFolders` in `dist/cjs/858.js`) confirms the
+recursive search, depth bound and directory exclusions. The discovery and
+late-install cases are in `tests/test_imports.py`.

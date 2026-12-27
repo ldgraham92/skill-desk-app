@@ -196,6 +196,6 @@ class DraftTools(AdvancedDrafts):
             validate_folder(folder)
             copy=Path(work)/'skill';shutil.copytree(folder,copy)
             text=(copy/'SKILL.md').read_text(encoding='utf-8');meta=metadata(text);meta['name']=name
-            body=re.split(r'(?m)^---\s*$',text,maxsplit=2)[2]
+            body=re.split(r'(?m)^\ufeff?---\s*$',text,maxsplit=2)[2]
             (copy/'SKILL.md').write_text('---\n'+yaml.safe_dump(meta,sort_keys=False)+'---\n'+body,encoding='utf-8')
             return self.stage([copy],'Harness Copy','Duplicated from '+str(folder),target_root,[target_root])

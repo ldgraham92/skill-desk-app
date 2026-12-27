@@ -14,6 +14,19 @@ from .job_control import checkpoint, run_process
 from .platform_support import subprocess_options
 
 
+def resolve_link(repo, tail):
+    """GitHub tree and blob URLs have no delimiter between ref and path."""
+    result = run_process(['git','ls-remote','--heads','--tags','--refs','--',repo+'.git'],
+                         capture_output=True, text=True, encoding='utf-8', timeout=45,
+                         env=dict(os.environ,GIT_TERMINAL_PROMPT='0'), **subprocess_options())
+    if result.returncode:
+        raise ValueError('Could not read repository branches and tags.')
+    names = (line.split('/',2)[-1] for line in result.stdout.splitlines())
+    ref = max((name for name in names if tail == name or tail.startswith(name+'/')),
+              key=len, default=tail.split('/')[0])
+    return ref, tail[len(ref):].lstrip('/')
+
+
 def checkout(repo, ref, destination, progress=None):
     if not isinstance(repo,str) or not re.fullmatch(r'https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+',repo): raise ValueError('Only recorded GitHub HTTPS sources can be updated.')
     if not isinstance(ref,str) or len(ref)>200 or ref.startswith('-') or any(c.isspace() for c in ref): raise ValueError('Invalid revision. Choose a branch, tag, or commit.')
