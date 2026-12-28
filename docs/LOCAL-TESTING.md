@@ -13,7 +13,7 @@ The unit suite uses disposable libraries and fake provider responses. It checks 
 ## Portable desktop preview
 
 Include `[preview]` in a draft pull request title when opening it or pushing a new commit.
-After the regular installer checks, Desktop installers builds separate unsigned
+After the regular installer checks, Desktop installers builds separate
 `preview-windows`, `preview-macos` and `preview-linux` artifacts. Extract both the
 Actions download and the ZIP inside. Open Skill-Desk Preview on macOS or launch
 `Skill-Desk-Preview` beside `skilldesk-preview-service` on Windows or Linux. Linux needs
@@ -30,13 +30,23 @@ The ordinary `installer-*` artifacts use the normal application ID and data.
 ## Personal desktop preview
 
 For a personal test build, include `[personal-preview]` in the draft pull request
-title. Desktop installers produces unsigned `personal-windows`, `personal-macos-arm64`
+title. Desktop installers produces `personal-windows`, `personal-macos-arm64`
 and `personal-macos-x64` ZIPs. These are separate from the sample preview and
 the ordinary installers. Extract the outer Actions ZIP and its inner archive.
 Open **Skill-Desk Personal Preview.app** on a Mac or **Skill-Desk-Personal.exe**
 on Windows. Keep **skilldesk-personal-service.exe** beside the Windows executable.
 The packaged files contain code and bundled assets only. Your own skills enter
 the preview on your machine when you first open it.
+
+These are development builds without a verified publisher. Mac previews use an
+ad hoc signature for bundle integrity. No Developer ID or notarization is used.
+Packaging checks the helper and the full app with strict code verification
+before and after ZIP extraction. The personal preview also opens through
+Launch Services with disposable data and tests transfers from the bundled helper.
+These tests cannot reproduce the trust policy on a Mac receiving a download.
+If macOS reports a damaged copy, stop and check the archive version and digest.
+Keep system protections enabled. For a local build from reviewed source, follow
+the [build prerequisites](BUILD-YOUR-OWN.md) and use the preview command below.
 
 The preview makes a one-time local working copy in
 `~/.skill-desk-personal-preview`. It reads the ordinary personal skill folders,

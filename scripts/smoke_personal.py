@@ -23,7 +23,7 @@ def files_in(folder):
 
 
 class Personal(Instance):
-    def __init__(self, home, sender=False):
+    def __init__(self, home, sender=False, binary=None):
         self.home = home
         original = home/'.agents/skills'
         original.mkdir(parents=True)
@@ -43,7 +43,8 @@ class Personal(Instance):
                    XDG_CACHE_HOME=str(home/'.cache'), LOCALAPPDATA=str(home/'AppData/Local'),
                    APPDATA=str(home/'AppData/Roaming'), SKILL_DESK_LOOPBACK_ONLY='1')
         env.pop('SKILL_DESK_ROOT', None)
-        binary = ROOT/'dist'/('skilldesk-personal-service.exe' if os.name == 'nt' else 'skilldesk-personal-service')
+        if binary is None:
+            binary = ROOT/'dist'/('skilldesk-personal-service.exe' if os.name == 'nt' else 'skilldesk-personal-service')
         self.launch([str(binary), '--desktop', '--port', '0'], env)
 
     def check_originals(self):
@@ -87,7 +88,7 @@ def transfer(sender, receiver, export):
     assert not sender.post('nearby-status')['active']
 
 
-def main():
+def main(binary=None):
     # Never route local controller requests through a configured network proxy.
     urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler({})))
     with tempfile.TemporaryDirectory(prefix='personal-smoke-') as tmp:
@@ -95,7 +96,7 @@ def main():
         instances = []
         with ExitStack() as stack:
             for label in ('sender', 'first', 'second'):
-                instance = Personal(parent/label, sender=label == 'sender')
+                instance = Personal(parent/label, sender=label == 'sender', binary=binary)
                 stack.callback(instance.close)
                 instances.append(instance)
             sender, first, second = instances

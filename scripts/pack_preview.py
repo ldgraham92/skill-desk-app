@@ -1,4 +1,4 @@
-"""Build an unsigned portable preview, separate from ordinary release artifacts."""
+"""Build a portable preview without distribution keys or release artifacts."""
 import argparse
 import json
 import os
@@ -11,6 +11,26 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT/'src-tauri/target/release'
+
+
+def verify_mac_bundle(app, sidecar):
+    # A linker-signed executable alone does not seal Info.plist or the resources.
+    if not (app/'Contents/_CodeSignature/CodeResources').is_file():
+        raise ValueError('The Mac preview is missing its bundle resource seal.')
+    subprocess.run(['codesign', '--verify', '--strict', str(app/'Contents/MacOS'/sidecar)], check=True)
+    subprocess.run(['codesign', '--verify', '--deep', '--strict', '--verbose=2', str(app)], check=True)
+
+
+def archive_mac_bundle(app, sidecar, archive):
+    # PyInstaller already signs the helper ad hoc. Preserve it and seal the
+    # finished preview bundle with a keyless ad hoc signature, never a release key.
+    subprocess.run(['codesign', '--force', '--sign', '-', '--timestamp=none', str(app)], check=True)
+    verify_mac_bundle(app, sidecar)
+    subprocess.run(['ditto', '-c', '-k', '--keepParent', str(app), str(archive)], check=True)
+    with tempfile.TemporaryDirectory() as temp:
+        subprocess.run(['ditto', '-x', '-k', str(archive), temp], check=True)
+        verify_mac_bundle(Path(temp)/app.name, sidecar)
+    print('Mac preview bundle and helper passed strict verification before and after extraction.')
 
 
 def check_helper(helper, mode):
@@ -68,7 +88,7 @@ def main():
     archive = output/f'{name}-{label}-{arch}.zip'
     if system == 'darwin':
         app = TARGET/'bundle/macos'/(settings['productName']+'.app')
-        subprocess.run(['ditto', '-c', '-k', '--keepParent', str(app), str(archive)], check=True)
+        archive_mac_bundle(app, sidecar, archive)
     else:
         with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as package:
             package.write(TARGET/(name+ext), name+ext)
