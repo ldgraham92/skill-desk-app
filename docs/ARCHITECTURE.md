@@ -9,7 +9,11 @@ This repository contains the desktop application and its local service. It needs
 | `scripts/` | Build, smoke, version, repository boundary, release and maintenance commands |
 | `scripts/skill_desk.py` | Compatibility launcher; also the PyInstaller entry point |
 | `web/app.html` | Authored application template; empty skill-data bootstrap; ordered script loading |
-| `web/library.js`, `web/sync.js` | Base library view and local catalog subscription |
+| `web/desk.js`, `web/library.js`, `web/sync.js` | Grouped library, copy selection, navigation, catalog subscription and reconnect state |
+| `web/artwork.js`, `web/gallery.js` | Offline SVG pairs, name matching, local image preview and artwork picker |
+| `web/quick.js`, `web/insights.js` | Quick switcher, prompt templates, drop and paste, agent visibility and local review tools |
+| `web/desk-store.js`, `src/skilldesk/desk_preferences.py` | Local artwork and review preferences with revision checks |
+| `src/skilldesk/installed_files.py`, `src/skilldesk/folder_import.py` | Installed file inspection and folder import previews |
 | `web/*.js`, `web/*.css` | Readable authored feature and theme source; no JavaScript minification step |
 | `web/collections/` | Reviewed pinned third-party skill packages and provenance catalog used offline |
 | `web/walkthrough/`, `assets/` | App walkthrough and application icon assets |
