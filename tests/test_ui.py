@@ -103,6 +103,9 @@ function toast(){}
 '''
         subprocess.run(['node', '-e', program], check=True, timeout=15, capture_output=True)
 
+    def test_illustrations_and_matching(self):
+        subprocess.run(['node', str(ROOT/'tests/artwork.cjs')], cwd=ROOT, check=True, timeout=15)
+
     def test_served_and_portable_scripts_parse(self):
         pages = [live_html().decode(), (ROOT/'desktop/updater.html').read_text(encoding='utf-8')]
         for page in pages:

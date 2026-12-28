@@ -1,0 +1,63 @@
+/* The calling pane supplies the stroke color and its surface via --art-paper. */
+.skill-glyph {
+  width: 1.25em;
+  height: 1.25em;
+  flex-shrink: 0;
+}
+.skill-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+
+/* Only the newly opened detail illustration gets motion. Rows and the gallery stay still. */
+@media (prefers-reduced-motion: no-preference) {
+  .skill-art.art-open [class^='art-'] {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: skill-art-enter 460ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+  }
+  .skill-art .art-pop {
+    --art-from: scale(0.8);
+  }
+  .skill-art .art-slide {
+    --art-from: translate(-9px, 4px);
+  }
+  .skill-art .art-fly {
+    --art-from: translate(-12px, 9px) rotate(5deg);
+  }
+  .skill-art .art-stack {
+    --art-from: translateY(-11px);
+  }
+  .skill-art .art-settle {
+    --art-from: translateY(-6px);
+  }
+  .skill-art .art-turn {
+    --art-from: rotate(-24deg);
+  }
+  .skill-art.art-open .art-scan {
+    animation: skill-art-scan 620ms ease-out;
+  }
+}
+@keyframes skill-art-enter {
+  from {
+    transform: var(--art-from, translateY(8px));
+    opacity: 0.55;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes skill-art-scan {
+  0% {
+    transform: translate(-9px, 4px);
+  }
+  55% {
+    transform: translate(3px, -3px);
+  }
+  100% {
+    transform: none;
+  }
+}

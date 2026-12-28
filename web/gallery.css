@@ -1,0 +1,145 @@
+.art-slot,
+.art-edit {
+  display: inline-grid;
+  place-items: center;
+  min-width: 0;
+}
+.art-slot {
+  color: var(--accent);
+}
+.art-slot[data-size='icon'] {
+  color: inherit;
+  vertical-align: middle;
+  margin-right: 9px;
+}
+.art-slot .skill-glyph {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+.art-slot .skill-art,
+#art-preview .skill-art {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 196/160;
+  object-fit: contain;
+}
+.art-edit {
+  position: relative;
+  float: right;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  width: min(32%, 170px);
+  padding: 4px;
+  margin-left: 12px;
+}
+.art-edit:hover,
+.art-edit:focus-visible {
+  border-color: var(--line);
+}
+.art-edit > span:last-child {
+  position: absolute;
+  bottom: 0;
+  font-size: 13px;
+  padding: 4px 7px;
+  background: var(--side);
+  border-radius: 5px;
+  color: var(--ink);
+  opacity: 0;
+}
+.art-edit:hover > span:last-child,
+.art-edit:focus-visible > span:last-child {
+  opacity: 1;
+}
+.gallery-editor {
+  --art-paper: var(--side);
+}
+.gallery-header,
+.gallery-footer {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.gallery-header h3,
+.gallery-header p {
+  margin: 0 0 6px;
+}
+.gallery-header .manage-actions {
+  margin: 6px 0;
+}
+.gallery-editor small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.gallery-footer {
+  justify-content: space-between;
+  margin-top: 12px;
+}
+.gallery-footer .button {
+  flex: none;
+}
+#art-preview {
+  color: var(--accent);
+  width: 25%;
+  flex: none;
+}
+#art-query {
+  margin: 16px 0 10px;
+  width: 100%;
+}
+#art-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  gap: 6px;
+  max-height: 37vh;
+  overflow: auto;
+  padding: 6px;
+}
+#art-grid button {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  display: grid;
+  gap: 6px;
+  place-items: center;
+  background: transparent;
+  font-size: 13px;
+  padding: 8px 3px;
+  cursor: pointer;
+}
+#art-grid button:hover {
+  background: var(--hover);
+}
+#art-grid button[aria-pressed='true'],
+#art-auto[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--wash);
+  --art-paper: var(--wash);
+}
+#art-grid svg {
+  color: var(--accent);
+  width: 86px;
+  height: 70px;
+}
+#art-error:empty {
+  display: none;
+}
+#art-file[hidden] {
+  display: none;
+}
+@media (max-width: 540px) {
+  .gallery-header {
+    gap: 8px;
+  }
+  .gallery-header .button {
+    padding: 7px;
+  }
+  .gallery-footer {
+    gap: 8px;
+  }
+  .gallery-header small {
+    display: block;
+  }
+}

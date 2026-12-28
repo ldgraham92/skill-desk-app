@@ -81,6 +81,30 @@ class HttpFixture(unittest.TestCase):
 
 
 class HttpTests(HttpFixture):
+    def restore_server(self, original):
+        self.server, self.port, self.token = original
+
+    def test_local_artwork_survives_restart_and_refuses_stale_edits(self):
+        route = '/api/desk-preference'
+        key = 'artwork.Δ/../../private'
+        read = dict(op='read', keys=[key])
+        self.assertEqual(json.loads(self.request(route, read)[1]), [{}])
+        write = dict(op='set', key=key, value={'id': 'design'}, revision=0)
+        self.assertEqual(self.request(route, write, **{'X-Skill-Desk-Token': 'invalid'})[0], 403)
+        self.assertEqual(self.request(route, write)[0], 200)
+        self.assertEqual(self.request(route, write)[0], 400)
+        self.assertFalse(list(self.root.iterdir()))
+        self.assertEqual(len(list((self.manager.state/'desk-preferences').glob('*.json'))), 1)
+        original = self.server, self.port, self.token
+        self.addCleanup(self.restore_server, original)
+        with self.start_server(self.manager):
+            row, = json.loads(self.request(route, read)[1])
+            self.assertEqual(row['value'], {'id': 'design'})
+            self.assertEqual(self.request(route, dict(op='remove', key=key, revision=row['revision']))[0], 200)
+            self.assertIsNone(json.loads(self.request(route, read)[1])[0]['value'])
+            self.assertEqual(self.request(route, write)[0], 400)
+            self.assertEqual(self.request(route, dict(op='read', keys=[key]*33))[0], 400)
+
     def test_slow_readiness(self):
         started, finish = threading.Event(), threading.Event()
         def slow():
