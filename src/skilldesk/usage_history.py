@@ -115,7 +115,7 @@ def project_matches(cwd, project_path):
         for parent in (directory, *directory.parents):
             if parent == root: return True
             if (parent/'.git').exists(): return False
-    except (OSError, RuntimeError): pass
+    except (OSError, RuntimeError, ValueError): pass
     return False
 
 
@@ -167,15 +167,28 @@ def scan(selected, days=30, locations=None, now=None, project_path=None, deep=Fa
     if project_path is not None and any(s not in {'codex','claude','opencode'} for s in selected):
         raise ValueError('Project-only history is not supported for this source.')
     excluded_unknown = 0
+    excluded_projects = (exclusions or {}).get('projects', [])
+    skipped_unidentified = False
 
     def add(source, value, text, cwd=None):
-        nonlocal excluded_unknown, eligible
+        nonlocal excluded_unknown, skipped_unidentified, eligible
         checkpoint()
         when = timestamp(value)
         if not cutoff<=when<=now+300 or not isinstance(text, str):
             coverage[source]['timeExcluded']+=1
             return
-        if any(project_matches(cwd,path) for path in (exclusions or {}).get('projects',[])):
+        if isinstance(cwd, str) and ('\0' in cwd or re.search(r'[\ud800-\udfff]', cwd)):
+            cwd = None
+        # Global logs can repeat an excluded session's exact prompt without
+        # recording its repository. Do not trust those copies for counts either.
+        if excluded_projects and not (
+            isinstance(cwd, str) and
+            (os.path.isabs(cwd) or (ntpath.splitdrive(cwd)[0] and ntpath.isabs(cwd)))
+        ):
+            skipped_unidentified = True
+            coverage[source]['excludedPrompts'] += 1
+            return
+        if any(project_matches(cwd,path) for path in excluded_projects):
             coverage[source]['excludedPrompts']+=1
             return
         if project_path is not None and not project_matches(cwd, project_path):
@@ -409,6 +422,8 @@ def scan(selected, days=30, locations=None, now=None, project_path=None, deep=Fa
             if coverage[source]['status']=='missing': notes.append('No local history was found for '+LABELS[source]+'.')
             else: notes.append('History exists for '+LABELS[source]+', but no eligible prompts were found in this timeframe and scope.')
     if remaining<=0: notes.append('Read limit reached; this is a partial sample.')
+    if skipped_unidentified:
+        notes.append('Project exclusions are active. Prompts from unidentified projects were also skipped.')
     if excluded_unknown: notes.append('Some prompts had no identifiable repository and were excluded from this project-only sample.')
     if invocation_names is not None:
         return dict(counts=sorted(invocations.values(), key=lambda r:(-r['count'],r['name'])),coverage=coverage,

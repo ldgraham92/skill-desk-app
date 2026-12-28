@@ -575,7 +575,11 @@ class Manager(DraftTools):
                 shutil.copytree(folder, destination, dirs_exist_ok=True)
                 validate_folder(destination)
                 if tree_digest(destination)!=operation['after'] or tree_digest(folder)!=operation['after']: raise ValueError('Source changed during installation. Prepare it again.')
-                previous_record=dict(self.registry.get(str(destination),{}))
+                # A different import can replace the same folder. Its predecessor's
+                # pin and baseline belong to the archived copy, except when editing
+                # that installation or applying its reviewed upstream revision.
+                same_copy = replacing and (draft.get('editTarget') or draft.get('updateExpected'))
+                previous_record = self.registry.get(str(destination), {}) if same_copy else {}
                 self.registry[str(destination)] = dict(previous_record,kind=draft['kind'], source=draft['source'], created_at=datetime.now(timezone.utc).isoformat())
                 origin=draft.get('upstream',{}).get(data['candidate'])
                 if origin:

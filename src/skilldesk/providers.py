@@ -17,6 +17,8 @@ SETTINGS = data_dir()/'provider.json'
 
 
 def executable(name):
+    if os.environ.get('SKILL_DESK_PREVIEW') == '1':
+        return None
     if name == 'cursor':
         return executable('cursor-agent') or executable('agent')
     found = shutil.which(name)

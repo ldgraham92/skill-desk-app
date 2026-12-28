@@ -95,6 +95,19 @@ jobs:
           if-no-files-found: error
           path: release-assets/*
           retention-days: 14
+      # Collect the ordinary validation packages before changing the app identity.
+      - name: Build a separate sample library preview on request
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.title, '[preview]')
+        run: python scripts/pack_preview.py
+      - name: Keep the unsigned preview separate from release installers
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.title, '[preview]')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preview-${{ matrix.platform }}
+          path: preview-assets/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
   publish:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/v') && vars.RELEASE_PUBLICATION_ENABLED == 'true'

@@ -283,7 +283,15 @@ async function readPanel(s) {
       if (line) el.textContent = line.slice(0, 220) + (line.length > 220 ? '…' : '');
     } else {
       const focused = document.activeElement.id === 'desk-file';
-      el.innerHTML = `<label>Installed file<select id="desk-file">${data.files.map((name) => `<option ${name === data.path ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>${data.message ? `<p>${esc(data.message)}</p>` : ''}<pre class="file-text">${esc(data.text)}</pre>`;
+      // Without an explicit value, HTML collapses whitespace in a filename.
+      // If an open file is removed, don't label its empty preview as SKILL.md.
+      const choices = data.files.map(
+        (name) =>
+          `<option value="${esc(name)}" ${name === data.path ? 'selected' : ''}>${esc(name)}</option>`,
+      );
+      if (!data.files.includes(data.path))
+        choices.unshift('<option value="" selected disabled>File unavailable</option>');
+      el.innerHTML = `<label>Installed file<select id="desk-file" ${data.files.length ? '' : 'disabled'}>${choices.join('')}</select></label>${data.message ? `<p>${esc(data.message)}</p>` : ''}<pre class="file-text">${esc(data.text)}</pre>`;
       if (focused) $('#desk-file').focus({ preventScroll: true });
     }
   } catch (err) {

@@ -20,7 +20,7 @@ from .job_control import Cancelled, checkpoint
 from .skill_packages import export_package, import_package
 from . import bundled_collections
 from .recommendations import Recommendations
-from .projects import Projects, project_destination
+from .projects import Projects, library_prefix, project_destination
 from .experience import feedback_preview, VERSION
 from .readiness import check_all
 from .usage_history import sources as history_sources
@@ -241,7 +241,7 @@ class Catalog:
                     claude_config = os.environ.get('CLAUDE_CONFIG_DIR')
                     skill['claude'] = '.claude' in root.parts or bool(claude_config and root == Path(claude_config).expanduser().resolve()/'skills')
                     if root != self.root:
-                        skill['id'] = 'library-' + hashlib.sha256(str(root).encode()).hexdigest()[:16] + '--' + skill['id']
+                        skill['id'] = library_prefix(root) + skill['id']
                     skills.append(skill)
             availability = {}
             for skill in skills: availability.setdefault(skill['name'], set()).update(skill['harnesses'])
@@ -316,7 +316,8 @@ class Catalog:
 def live_html(token="", saved=None, theme="dark", nonce=None):
     """Inject request-scoped configuration; app scripts remain ordinary source files."""
     page = (PROJECT / 'web/app.html').read_text(encoding='utf-8')
-    mode = ('test' if os.environ.get('SKILL_DESK_TEST_MODE') == '1' else
+    mode = ('preview' if os.environ.get('SKILL_DESK_PREVIEW') == '1' else
+            'test' if os.environ.get('SKILL_DESK_TEST_MODE') == '1' else
             'development' if os.environ.get('SKILL_DESK_DEV_MODE') == '1' or
             not getattr(sys, 'frozen', False) else 'local')
     values = dict(skillDeskSaved=saved or [],
@@ -639,7 +640,11 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
     def post_create_or_import(action, payload):
         project = projects.get(payload['project']) if payload.get('project') else None
         target=payload.get('target')
-        if not project and (not target or target=='shared'): result = manager.job(action, dict(payload,target=native_agent(manager.root)))
+        if not project and (not target or target=='shared'):
+            # Only authoring needs a native agent. A repository selection must
+            # retain the shared destination when its second request is submitted.
+            destination = native_agent(manager.root) if action == 'create' else 'shared'
+            result = manager.job(action, dict(payload, target=destination))
         else:
             if target not in AGENT_LABELS: raise ValueError('Choose a supported destination agent.')
             target_root = project_destination(project['path'],target) if project else personal_root(target)
@@ -883,6 +888,11 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
                     self.json_reply(413, {'error': 'Request exceeds the size limit.'}); return
                 payload = json.loads(self.rfile.read(length))
                 if not isinstance(payload, dict): raise ValueError('Expected an object.')
+                if os.environ.get('SKILL_DESK_PREVIEW') == '1' and (
+                        action == 'project-add' or
+                        action == 'workbench' and payload.get('op') in {
+                            'relocate-preview', 'project-reconnect-preview', 'backup-preview'}):
+                    raise ValueError('Use the regular app to connect real projects, relocate a library or restore a backup.')
                 with nullcontext() if route and route.independent else manager.requests:
                     if action == 'update-prepare':
                         self.json_reply(200, UPDATE_GATE.prepare(manager)); return
@@ -890,7 +900,11 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
                         UPDATE_GATE.resume(); self.json_reply(200, {'ready': False}); return
                     with manager.lock:
                         if UPDATE_GATE.pending: raise ValueError('Skill-Desk is installing an app update. Please wait for the restart.')
-                    if getattr(manager,'restoreRestartRequired',False):raise ValueError('Workspace settings were restored. Restart Skill-Desk before making further changes.')
+                    # The native window asks for unsaved work before it can close.
+                    # Restored settings still block ordinary jobs and library writes.
+                    if (getattr(manager, 'restoreRestartRequired', False)
+                            and action not in {'exit-review', 'exit-choice', 'exit-poll', 'exit-finish'}):
+                        raise ValueError('Workspace settings were restored. Restart Skill-Desk before making further changes.')
                     handler = route.handler if route else None
                     if action == 'native-test-report' and not (
                             os.environ.get('SKILL_DESK_TEST_MODE') == '1' and os.environ.get('SKILL_DESK_NATIVE_TEST_REPORT')):
