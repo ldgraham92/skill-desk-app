@@ -81,7 +81,7 @@ starts a new search at depth zero.
 
 | Destination | Locations checked below its skills root |
 | --- | --- |
-| [Claude Code](https://code.claude.com/docs/en/skills#where-skills-live) | Direct children only. A nested project root such as `app/.claude/skills` is different from a category inside `.claude/skills`. |
+| [Claude Code](https://code.claude.com/docs/en/skills#where-skills-live) | Direct children for ordinary skills. A nested project root such as `app/.claude/skills` is different from a category inside `.claude/skills`. Skill-Desk also recognizes local [Claude synced copies](LIBRARY-MAINTENANCE.md#claude-skills) under `synced/*/*/SKILL.md` as read-only. |
 | [Cursor](https://cursor.com/docs/skills#nested-skill-directories) | Recursive through depth ten, including examples below another skill. Skip hidden folders, `node_modules`, `__pycache__`, `dist` and `build`. |
 | [OpenCode V2](https://github.com/anomalyco/opencode/blob/dev/services/site/src/docs/content/skills.mdx#discovery) | Grouping folders through depth six. Skip hidden folders and `node_modules`. Stop at the first `SKILL.md` on each path. |
 | [Codex host](https://github.com/openai/codex/blob/main/codex-rs/ext/skills/src/loader/discovery.rs) | Recursive through depth six, even inside a skill. System and plugin layouts have different limits. |

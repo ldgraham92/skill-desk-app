@@ -164,6 +164,8 @@ function pathLabel(path) {
   return parts.slice(0, 2).join('/') + '/…/' + parts.slice(-3).join('/');
 }
 function copyTitle(s) {
+  if (s.readOnly) return 'Claude synced · Read-only';
+  if (s.source === 'Claude export') return 'Claude export';
   const roots = {
     '.claude': 'Claude Code',
     '.codex': 'Codex',
@@ -205,7 +207,7 @@ function detail(s, rows) {
  <button data-art-edit="${esc(s.name)}">Change artwork</button>
  <button id="prompt-template" data-id="${id}" data-agent="${agent}">Prompt template…</button>
  <button data-maint-notes="${id}">Notes and tags</button>
- <button data-maint-provenance="${id}">Origin and updates</button>
+ ${row.readOnly ? '' : `<button data-maint-provenance="${id}">Origin and updates</button>`}
  <button data-insight="test" data-id="${id}">Test description</button>
  ${row.diverged ? `<button data-insight="difference" data-id="${id}">Review intentional differences</button>` : ''}
  <button data-maint-quality="${id}">Check quality</button>
@@ -213,8 +215,9 @@ function detail(s, rows) {
  <button data-multi-copy="${id}">${copyLabel}</button>
  ${row.diverged ? `<button data-sync="${id}">Sync copies…</button>` : ''}
  <button id="export-package">Export package…</button>
- <button class="archive-action" data-remove="${id}">Archive skill…</button></div></details>`;
+ ${row.readOnly ? '' : `<button class="archive-action" data-remove="${id}">Archive skill…</button>`}</div></details>`;
   const overview = `
+ ${row.readOnly ? `<p class="manage-note">Claude synced · Read-only. ${personalSnapshot ? 'Reopen this preview to pick up changes synced to this computer.' : 'Changes appear when Claude updates the local files.'} Choose Duplicate as new skill for an editable copy.</p>` : ''}
  ${
    s.error
      ? `<p class="form-error">${esc(s.error)}</p>`
@@ -245,7 +248,7 @@ function detail(s, rows) {
  }`;
   return `<article class="detail">
  <div class="desk-bar"><button id="back-list" class="icon-control" aria-label="Back to skills">${symbol('back')}</button><span>${view === 'saved' ? 'Saved' : 'Library'} <i>/</i> <b>${title}</b></span>
- ${bookmark(s, true)}${!row.linked && !s.error ? `<button class="icon-control edit-button" data-context-edit="${id}">${symbol('edit')} Edit</button>` : ''}${more}</div>
+ ${bookmark(s, true)}${!row.readOnly && !row.linked && !s.error ? `<button class="icon-control edit-button" data-context-edit="${id}">${symbol('edit')} Edit</button>` : ''}${more}</div>
  <div class="desk-hero"><div><h1>${title}</h1><p>${esc(s.summary)}</p></div>${gallery.trigger(s)}</div>
  <nav class="panel-tabs" aria-label="Skill sections">${['Overview', 'Files', 'History'].map((name) => `<button data-panel="${name}" aria-pressed="${panel === name}">${name}</button>`).join('')}</nav>
  ${panel === 'Overview' ? overview : '<div id="panel-body" aria-live="polite">Loading…</div>'}

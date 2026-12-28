@@ -118,10 +118,12 @@ class Transactions:
         return dict(removed=len(items))
 
     def preview(self, token):
+        from .agents import in_claude_sync
         if not isinstance(token,str) or len(token)!=32 or any(c not in '0123456789abcdef' for c in token): raise ValueError('Invalid operation record.')
         row = json.loads((self.root / token / 'record.json').read_text(encoding='utf-8'))
         if row['phase'] in {'complete','recovered'}: raise ValueError('This operation is already finished.')
         dest = Path(row['destination'])
+        if in_claude_sync(dest): raise ValueError('Claude synced skills are read-only.')
         if dest.is_symlink() or str(dest.parent.resolve()) != row['resolvedParent']: raise ValueError('Recovery destination changed. Files are preserved.')
         current = (digest(dest) if row.get('fileMode') else tree_digest(dest)) if dest.exists() else None
         if row.get('beforeLink') or row.get('afterLink'):raise ValueError('This operation involved a directory link. Use its preserved archive and reconnect the link manually.')

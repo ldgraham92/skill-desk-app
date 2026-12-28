@@ -1,6 +1,5 @@
 'use strict';
 let maintData = null,
-  maintReview = null,
   maintBackup = null,
   maintFile = null,
   maintQuality = null;
@@ -204,60 +203,196 @@ async function maintPage(page, projectId = projectSelection) {
     );
   }
 }
+function trackedSource(id, r) {
+  if (r.upstream?.type === 'claude-export')
+    return `<h3>Claude account export</h3>
+      <p>This skill came from a file you exported from your Claude account. Claude Code reads local skill folders separately.</p>
+      <p>Choose a newer ZIP, .skill or .md file to compare it offline. This check does not connect to your account or send your files anywhere.</p>
+      <p><button class="button primary" data-claude-refresh="${esc(id)}">Choose newer export</button></p>`;
+  if (!r.upstream)
+    return r.kind === 'Repo Installed'
+      ? `<p>Read the original GitHub revision once to compare future changes against it.</p>
+         <button class="button" data-upstream-baseline="${esc(id)}">Read original revision and establish baseline</button>`
+      : '<p>This copy has no tracked source for update checks.</p>';
+  return `<h3>GitHub repository</h3>
+    <p class="source-path">${esc(r.upstream.repo)}</p>
+    <p class="source-path">Installed commit <code>${esc(r.upstream.commit)}</code></p>
+    <label>Revision to check<input id="maint-upstream-ref" value="${esc(r.pin || r.upstream.ref || '')}" placeholder="Branch, tag or commit"></label>
+    <p class="manage-note">Leave the field blank to check the saved pin, the original revision or the repository’s default branch, in that order.</p>
+    <div class="manage-actions">
+      <button class="button primary" data-upstream-check="${esc(id)}">Check revision</button>
+      <button class="button" data-upstream-pin="${esc(id)}">Save pin</button>
+      <button class="button" data-pin-installed="${esc(id)}">Pin installed revision</button>
+    </div>
+    <p class="manage-note">Bulk checks skip pinned skills. Enter a full 40-character commit ID to pin this skill or clear the field to unpin it. Choose Save pin to apply.</p>`;
+}
 async function maintProvenance(id) {
   const r = await maintApi('provenance', { id });
+  const local =
+    r.localChanges === null
+      ? 'No comparison baseline is available.'
+      : r.localChanges
+        ? 'Local files differ from the imported revision.'
+        : 'Local files match the imported revision.';
   maintFrame(
-    'Origin and upstream updates',
-    `<p class="source-path">${esc(r.location)}</p><p>${esc(r.kind || 'Existing')} · ${esc(r.created_at || 'Import date unknown')}</p><p class="source-path">${esc(r.source || 'No recorded source')}</p><p>${r.localChanges === null ? 'No comparison baseline is available.' : r.localChanges ? 'Local files differ from the imported revision.' : 'Local files match the imported revision.'}</p>${r.upstream ? `<p>Repository: ${esc(r.upstream.repo)}</p><p>Installed revision: ${esc(r.upstream.commit)}</p><label>Revision to check<input id="maint-upstream-ref" value="${esc(r.pin || r.upstream.ref || '')}" placeholder="Default branch, tag, or commit"></label><div class="manage-actions"><button class="button primary" data-upstream-check="${esc(id)}">Check revision</button><button class="button" data-upstream-pin="${esc(id)}">Pin entered commit</button><button class="button" data-pin-installed="${esc(id)}">Pin installed revision</button></div><p>Clear the field and choose Pin revision to remove the pin.</p>` : `<p>This skill needs a recorded repository baseline before upstream updates can be compared.</p>${r.kind === 'Repo Installed' ? `<button class="button" data-upstream-baseline="${esc(id)}">Read original revision and establish baseline</button>` : ''}`}<h3>Archived revisions</h3>${(r.archives || []).map((a) => `<button class="button model-option" data-rollback-id="${esc(id)}" data-rollback-token="${a.token}">Review rollback to ${esc(a.at)}</button>`).join('') || '<p>No archived revisions.</p>'}<h3>Operation history</h3>${r.updates.map((u) => `<p>${esc(u.action)} · ${esc(u.phase)} · ${esc(new Date(u.started * 1000).toLocaleString())}</p>`).join('') || '<p>No operation records.</p>'}`,
+    'Origin and updates',
+    `<p class="source-path">${esc(r.location)}</p>
+    <p>${esc(r.kind || 'Existing')} · ${esc(r.created_at || 'Import date unknown')}</p>
+    <p class="source-path">${esc(r.source || 'No recorded source')}</p>
+    <p>${local}</p>
+    ${trackedSource(id, r)}
+    <h3>Archived revisions</h3>
+    ${(r.archives || []).map((a) => `<button class="button model-option" data-rollback-id="${esc(id)}" data-rollback-token="${esc(a.token)}">Review rollback to ${esc(a.at)}</button>`).join('') || '<p>No archived revisions.</p>'}
+    <h3>Operation history</h3>
+    ${r.updates.map((u) => `<p>${esc(u.action)} · ${esc(u.phase)} · ${esc(new Date(u.started * 1000).toLocaleString())}</p>`).join('') || '<p>No operation records.</p>'}`,
   );
 }
-function maintUpdateReview(r) {
-  maintReview = r;
-  maintFrame(
-    'Review upstream changes',
-    `<p>${esc(r.previous)} → ${esc(r.commit)}</p><p>${r.localChanges ? 'Local edits will be preserved where they can be merged.' : 'No local edits detected.'}</p>${r.renames.map((x) => `<p>Possible rename: ${esc(x.previous)} → ${esc(x.current)}</p>`).join('')}${r.changes.map((x) => `<details><summary>${esc(x.action)} ${esc(x.file)}</summary><pre class="skill-preview">${esc(x.diff)}</pre></details>`).join('') || '<p>No file differences.</p>'}${r.conflicts.map((x, i) => `<article class="readiness-entry"><h3>Conflict: ${esc(x.file)}</h3><label>Resolution<select data-resolution="${i}"><option value="">Choose a resolution</option><option value="local">Keep local${x.localDeleted ? ' deletion' : ''}</option><option value="upstream">Use upstream${x.upstreamDeleted ? ' deletion' : ''}</option><option value="custom">Use edited text below</option></select></label><label>Custom file contents<textarea data-resolution-text="${i}" rows="6" maxlength="200000"></textarea></label></article>`).join('')}<button class="button primary" id="maint-prepare-update">Prepare merged preview</button><button class="text-link" id="maint-discard-update">Discard update review</button>`,
+function updateSummary(r, unchanged) {
+  const fromClaude = r.sourceType === 'claude-export';
+  const digest = (value) => `<code title="${esc(value)}">${esc(value.slice(0, 12))}</code>`;
+  const revisions = fromClaude
+    ? `Previous export ${digest(r.previous)} → Incoming export ${digest(r.commit)}`
+    : `Installed commit <code>${esc(r.previous)}</code><br>Incoming commit <code>${esc(r.commit)}</code>`;
+  const edits = r.localChanges
+    ? 'Local edits detected since the last import.'
+    : 'No local edits detected.';
+  return `<p class="source-path">${esc(r.folder)}</p><p class="source-path">${revisions}</p>
+    ${
+      unchanged
+        ? `<p role="status"><strong>Up to date.</strong> ${fromClaude && r.upToDate ? 'This export matches your previous import.' : 'Your current files already match the incoming version.'} ${edits} Your installed files are unchanged.</p>`
+        : `<p>${edits} The comparison shows your current files (−) and the incoming ${fromClaude ? 'export' : 'revision'} (+). The merged preview keeps compatible local edits. You can review it before replacing any files.</p>`
+    }`;
+}
+function updateFiles(r) {
+  const names = r.renames.map(
+    (x) => `<p>Possible rename · ${esc(x.previous)} → ${esc(x.current)}</p>`,
   );
+  const labels = { added: 'Incoming only', removed: 'Current only', changed: 'Changed' };
+  const files = r.changes.map((x) => {
+    const diff = x.diff
+      ?.replace(/^--- Previous\//, '--- Current/')
+      .replace('\n+++ Proposed/', '\n+++ Incoming/');
+    return `<details><summary class="source-path">${esc(labels[x.action] || x.action)} · ${esc(x.file)}</summary>
+      <pre class="skill-preview">${esc(diff || 'No visible text differences.')}</pre>
+      ${x.truncated ? '<p class="manage-note">Only the first part of this comparison is shown.</p>' : ''}
+    </details>`;
+  });
+  const conflicts = r.conflicts.map(
+    (x, i) =>
+      `<article class="readiness-entry">
+      <h3 class="source-path">Conflict · ${esc(x.file)}</h3>
+      <label>Resolution<select data-resolution="${i}">
+        <option value="">Choose a resolution</option>
+        <option value="local">${x.localDeleted ? 'Keep local deletion' : 'Keep current file'}</option>
+        <option value="upstream">${x.upstreamDeleted ? 'Accept incoming deletion' : 'Use incoming file'}</option>
+        <option value="custom">Use edited text below</option>
+      </select></label>
+      <label hidden>Custom file contents<textarea data-resolution-text="${i}" rows="6" maxlength="200000"></textarea></label>
+    </article>`,
+  );
+  return [...names, ...files, ...conflicts].join('');
+}
+function maintUpdateReview(r, single = true) {
+  // An export can match the previous import while the installed copy has edits.
+  const unchanged = r.upToDate || !r.changes.length;
+  maintFrame(
+    r.sourceType === 'claude-export' ? 'Review Claude export' : 'Review upstream changes',
+    `${updateSummary(r, unchanged)}
+     ${unchanged ? '' : updateFiles(r)}
+     <div class="manage-actions">
+       ${unchanged ? '' : '<button class="button primary" id="maint-prepare-update">Prepare merged preview</button>'}
+       <button class="text-link" id="maint-discard-update">${unchanged ? 'Done' : 'Discard update review'}</button>
+     </div>`,
+  );
+  for (const select of modal.querySelectorAll('[data-resolution]')) {
+    const editor = modal.querySelector(`[data-resolution-text="${select.dataset.resolution}"]`);
+    select.onchange = () => (editor.closest('label').hidden = select.value !== 'custom');
+  }
+  const prepare = $('#maint-prepare-update');
+  const discard = $('#maint-discard-update');
+  const visible = () => modal.open && discard.isConnected;
+  const release = async () => r.id && maintApi('update-discard', { id: r.id });
+  // Only a single review owns its token. A batch can still reopen its other rows.
+  function onClose() {
+    if (visible()) return;
+    modal.removeEventListener('close', onClose);
+    release().catch((error) => toast(error.message));
+  }
+  if (single && r.id) modal.addEventListener('close', onClose);
+  async function finish(merge) {
+    // A successful prepare consumes the token and transfers the files to the draft.
+    modal.removeEventListener('close', onClose);
+    discard.disabled = true;
+    if (prepare) prepare.disabled = true;
+    let draft;
+    try {
+      if (!merge) {
+        await release();
+        if (visible()) modal.close();
+        return;
+      }
+      const resolutions = Object.create(null);
+      r.conflicts.forEach((x, i) => {
+        resolutions[x.file] = {
+          side: modal.querySelector(`[data-resolution="${i}"]`).value,
+          content: modal.querySelector(`[data-resolution-text="${i}"]`).value,
+        };
+      });
+      draft = await maintApi('update-prepare', { id: r.id, resolutions });
+    } catch (error) {
+      if (!visible()) {
+        if (single && r.id && merge) onClose();
+        toast(error.message);
+        return;
+      }
+      if (single && r.id) modal.addEventListener('close', onClose);
+      discard.disabled = false;
+      if (prepare) prepare.disabled = false;
+      errorMessage(error.message);
+      return;
+    }
+    if (visible()) previewDraft(draft);
+    else api('/api/discard', { draft: draft.draft }).catch((error) => toast(error.message));
+  }
+  if (prepare) prepare.onclick = () => finish(true);
+  discard.onclick = () => finish(false);
+}
+function updateResultRow(row, index) {
+  const title = [row.name, row.status].filter(Boolean).map(esc).join(' · ');
+  const review = row.review;
+  const detail = review
+    ? `<p>${review.upToDate ? 'Up to date' : `${review.changes.length} file differences, ${review.conflicts.length} conflicts`}</p>
+     <button class="button" data-update-result="${index}">Review update</button>`
+    : `${row.status === 'New export needed' ? '<p>In Origin and updates, choose a newer Claude account export to compare this skill offline.</p>' : ''}
+     ${row.id ? `<button class="button" data-origin-review="${esc(row.id)}">Review updates</button>` : ''}`;
+  return `<article class="readiness-entry">
+    ${title ? `<strong>${title}</strong>` : ''}
+    <p class="source-path">${esc(row.folder)}</p>
+    ${row.error && row.error !== row.status ? `<p>${esc(row.error)}</p>` : ''}
+    ${detail}
+  </article>`;
 }
 function showMaintenanceResult(result) {
-  if (result.workbenchType === 'statuses') {
+  const { workbenchType: type, workbenchResult: rows } = result;
+  if (type === 'provenance') {
+    maintProvenance(rows.id).catch((error) => errorMessage(error.message));
+    return;
+  }
+  if (type === 'update') return maintUpdateReview(rows);
+  if (type === 'statuses') {
     updateStatuses.clear();
-    for (const row of result.workbenchResult) updateStatuses.set(row.folder, row);
-    window.SkillInsights?.recordUpdates(result.workbenchResult);
+    for (const row of rows) updateStatuses.set(row.folder, row);
+    window.SkillInsights?.recordUpdates(rows);
     renderManage();
-    maintFrame(
-      'Skill update results',
-      result.workbenchResult
-        .map(
-          (row) =>
-            `<article class="readiness-entry"><strong>${esc(row.name)} · ${esc(row.status)}</strong><p class="source-path">${esc(row.folder)}</p>${row.error ? `<p>${esc(row.error)}</p>` : ''}<button class="button" data-origin-review="${esc(row.id)}">Review updates</button></article>`,
-        )
-        .join('') || '<p>No GitHub-tracked skills in your libraries.</p>',
-    );
-    return;
   }
-  if (result.workbenchType === 'provenance') {
-    maintProvenance(result.workbenchResult.id);
-    return;
-  }
-  if (result.workbenchType === 'update') maintUpdateReview(result.workbenchResult);
-  else {
-    maintFrame(
-      'Upstream check results',
-      result.workbenchResult
-        .map(
-          (r, i) =>
-            `<article class="readiness-entry"><p class="source-path">${esc(r.folder)}</p>${r.error ? `<p>${esc(r.error)}</p>` : `<p>${r.review.changes.length} file differences, ${r.review.conflicts.length} conflicts</p><button class="button" data-update-result="${i}">Review update</button>`}</article>`,
-        )
-        .join(''),
-    );
-    modal
-      .querySelectorAll('[data-update-result]')
-      .forEach(
-        (b) =>
-          (b.onclick = () =>
-            maintUpdateReview(result.workbenchResult[Number(b.dataset.updateResult)].review)),
-      );
-  }
+  maintFrame(
+    type === 'statuses' ? 'Skill update results' : 'Upstream check results',
+    rows.map(updateResultRow).join('') ||
+      '<p>No GitHub-tracked skills or Claude exports in your libraries.</p>',
+  );
+  for (const button of modal.querySelectorAll('[data-update-result]'))
+    button.onclick = () =>
+      maintUpdateReview(rows[Number(button.dataset.updateResult)].review, false);
 }
 function maintDraftTools() {
   const s = selectedCandidate();
@@ -387,31 +522,15 @@ document.addEventListener('click', async (e) => {
         id: b.dataset.upstreamCheck,
         revision: $('#maint-upstream-ref').value,
       });
-    if (b.dataset.pinInstalled) {
-      await maintApi('pin', { id: b.dataset.pinInstalled, revision: 'installed' });
-      toast('Installed revision pinned');
-    }
-    if (b.dataset.upstreamPin) {
-      await maintApi('pin', {
-        id: b.dataset.upstreamPin,
-        revision: $('#maint-upstream-ref').value,
+    if (b.dataset.claudeRefresh) await claudeImport(b.dataset.claudeRefresh);
+    if (b.dataset.pinInstalled || b.dataset.upstreamPin) {
+      const current = await maintApi('pin', {
+        id: b.dataset.pinInstalled || b.dataset.upstreamPin,
+        revision: b.dataset.pinInstalled ? 'installed' : $('#maint-upstream-ref').value.trim(),
       });
-      toast('Revision preference saved');
-    }
-
-    if (b.id === 'maint-prepare-update') {
-      const resolutions = {};
-      maintReview.conflicts.forEach((x, i) => {
-        resolutions[x.file] = {
-          side: modal.querySelector(`[data-resolution="${i}"]`).value,
-          content: modal.querySelector(`[data-resolution-text="${i}"]`).value,
-        };
-      });
-      previewDraft(await maintApi('update-prepare', { id: maintReview.id, resolutions }));
-    }
-    if (b.id === 'maint-discard-update') {
-      await maintApi('update-discard', { id: maintReview.id });
-      await maintenanceHome();
+      if (b.isConnected && modal.open)
+        $('#maint-upstream-ref').value = current.pin || current.upstream.ref || '';
+      toast(current.pin ? 'Revision pinned' : 'Pin removed');
     }
     if (b.dataset.maintBatch) {
       const ids = maintSelected(),

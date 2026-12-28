@@ -58,6 +58,16 @@ history are never loaded as preview state. The preview disables agent calls,
 app updates, project connections, relocation and backup restore. Review your
 files before any explicit network transfer. See [Nearby sharing](NEARBY-SHARING.md).
 
+Claude's synced skills have a separate read-only cache. On every launch the
+personal preview checks the local Claude library for
+`synced/<group>/<skill>/SKILL.md`. This works with an existing preview profile.
+Quit the preview completely and reopen it after Claude syncs a change.
+**Snapshot summary → Claude synced** shows the count for the current launch.
+If the folder is temporarily unreadable, the preview flags the last saved copy.
+The editable snapshot and any changes you made to it are preserved.
+An explicit `SKILL_DESK_ROOT` also disables this automatic discovery.
+See [Claude skills and updates](LIBRARY-MAINTENANCE.md#claude-skills).
+
 Use **Snapshot summary** to check coverage. Top-level linked skills are copied
 as ordinary directories. Internal links, junctions, hard links, caches and
 common credential file names are excluded. The copy limits are 500 skills,

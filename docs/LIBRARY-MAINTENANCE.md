@@ -24,7 +24,19 @@ For a skill with divergent copies, choose **Compare copies**. To keep a delibera
 
 Artwork, prompt templates, inbox state, review marks and saved examples stay in the local Skill-Desk state directory under `desk-preferences`. They are separate from skill packages and workspace backups.
 
+## Claude skills
+
+Under **Personal → Claude Code**, look for the **Claude synced** label. Skill-Desk reads local files at `~/.claude/skills/synced/<group>/<skill>/SKILL.md` and respects `CLAUDE_CONFIG_DIR`. On Windows, the default folder is `%USERPROFILE%\.claude\skills\synced`. An empty folder means there are no local skills to show there. This scan does not sign in to Claude or fetch account data.
+
+Claude manages these files. You can read them, save a bookmark, or choose **Duplicate as new skill** to edit a separate named copy. Edits to a duplicate stay independent. The normal app follows local sync changes. The personal preview refreshes its read-only copies on launch.
+
+If you have an exported file, **Add skill → Import Claude exports…** accepts up to 30 ZIP, .skill or Markdown files at a time. Choose a complete archive to include supporting files. Review the selected skills and destination before installing. This makes separate editable copies.
+
+For a skill installed this way, open **… → Origin and updates → Choose newer export**. Choose a full export of the same skill. Review file changes and resolve any conflicts, then prepare the draft and compare before replacing. A Markdown file alone cannot update an export with supporting files. The previous copy is archived on replacement.
+
 ## Updates and provenance
+
+**Library tools → Check for skill updates** checks tracked GitHub imports on request. Claude exports need a newer file from you. Saving a bookmark only marks an existing skill for quick access.
 
 Search for a skill and choose **Origin and updates**. GitHub imports record the repository, exact commit, folder, and an untouched comparison baseline. Checks download a selected revision without executing repository content. Skill-Desk compares the baseline, installed files, and upstream files. It preserves local-only edits, merges non-overlapping text edits, and asks you to resolve other conflicts file by file. Binary conflicts support choosing either copy. Custom text resolutions have a 200 KB limit.
 

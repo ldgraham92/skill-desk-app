@@ -21,7 +21,7 @@ def verify_mac_bundle(app, sidecar):
     subprocess.run(['codesign', '--verify', '--deep', '--strict', '--verbose=2', str(app)], check=True)
 
 
-def archive_mac_bundle(app, sidecar, archive):
+def archive_mac_bundle(app, sidecar, archive, *, personal=False):
     # PyInstaller already signs the helper ad hoc. Preserve it and seal the
     # finished preview bundle with a keyless ad hoc signature, never a release key.
     subprocess.run(['codesign', '--force', '--sign', '-', '--timestamp=none', str(app)], check=True)
@@ -30,6 +30,8 @@ def archive_mac_bundle(app, sidecar, archive):
     with tempfile.TemporaryDirectory() as temp:
         subprocess.run(['ditto', '-x', '-k', str(archive), temp], check=True)
         verify_mac_bundle(Path(temp)/app.name, sidecar)
+        if personal:
+            check_helper(Path(temp)/app.name/'Contents/MacOS'/sidecar, 'personal')
     print('Mac preview bundle and helper passed strict verification before and after extraction.')
 
 
@@ -44,17 +46,39 @@ def check_helper(helper, mode):
             example.parent.mkdir(parents=True)
             original = b'---\nname: local-test\ndescription: Disposable test.\n---\nOriginal\n'
             example.write_bytes(original)
-        data = subprocess.check_output([str(helper), '--once', '--no-author'], env=env, timeout=60)
-        skills = json.loads(data)['skills']
         trial = home/('.skill-desk-personal-preview' if mode == 'personal' else '.skill-desk-preview')
-        expected = 1 if mode == 'personal' else 12
-        if len(skills) != expected or any(not Path(s['library']).is_relative_to(trial) for s in skills):
-            raise ValueError('The preview helper did not start with its isolated library.')
+
+        def scan(expected):
+            data = subprocess.check_output([str(helper), '--once', '--no-author'], env=env, timeout=60)
+            skills = json.loads(data)['skills']
+            if len(skills) != expected or any(not Path(s['library']).is_relative_to(trial) for s in skills):
+                raise ValueError('The preview helper did not start with its isolated library.')
+            return skills
+
+        scan(1 if mode == 'personal' else 12)
         if mode == 'personal':
             copy = trial/'.agents/skills/local-test/SKILL.md'
             if example.samefile(copy) or copy.read_bytes() != original:
                 raise ValueError('The preview did not create an independent copy.')
-            copy.write_bytes(original+b'Preview edit.\n')
+            edited = original+b'Preview edit.\n'
+            copy.write_bytes(edited)
+            # Claude finishes syncing after the preview has already been used.
+            synced = home/'.claude/skills/synced/demo-id/fixture/SKILL.md'
+            synced.parent.mkdir(parents=True)
+            content = b'---\nname: fixture\ndescription: Synthetic Claude update.\n---\nA synced instruction.\n'
+            synced.write_bytes(content)
+            rows = {row['name']: row for row in scan(2)}
+            fixture = rows.get('fixture', {})
+            if ('local-test' not in rows or fixture.get('readOnly') is not True
+                    or fixture.get('source') != 'Claude synced' or fixture.get('harnesses') != ['claude']
+                    or fixture.get('description') != 'Synthetic Claude update.'):
+                raise ValueError('The existing preview did not discover a read-only Claude skill.')
+            mirrors = list((trial/'.claude/skills/synced').glob('*/fixture/SKILL.md'))
+            if (len(mirrors) != 1 or mirrors[0].samefile(synced) or mirrors[0].read_bytes() != content
+                    or synced.read_bytes() != content):
+                raise ValueError('The preview did not preserve an independent copy of the Claude skill.')
+            if copy.read_bytes() != edited:
+                raise ValueError('Refreshing Claude skills overwrote a local preview edit.')
             if example.read_bytes() != original or (home/'ordinary').exists():
                 raise ValueError('The preview affected the ordinary profile.')
 
@@ -88,7 +112,7 @@ def main():
     archive = output/f'{name}-{label}-{arch}.zip'
     if system == 'darwin':
         app = TARGET/'bundle/macos'/(settings['productName']+'.app')
-        archive_mac_bundle(app, sidecar, archive)
+        archive_mac_bundle(app, sidecar, archive, personal=mode == 'personal')
     else:
         with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as package:
             package.write(TARGET/(name+ext), name+ext)
@@ -100,6 +124,12 @@ def main():
         for binary in (name, sidecar):
             if not any(Path(f.filename).stem == binary and f.file_size > 0 for f in package.infolist()):
                 raise ValueError('Missing preview executable: '+binary)
+        if mode == 'personal' and system != 'darwin':
+            with tempfile.TemporaryDirectory() as temp:
+                extracted = Path(package.extract(sidecar+ext, temp))
+                if system == 'linux':
+                    extracted.chmod(0o700)  # zipfile.extract does not restore executable bits.
+                check_helper(extracted, mode)
     print(archive)
 
 

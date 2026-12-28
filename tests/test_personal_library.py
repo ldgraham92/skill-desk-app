@@ -86,6 +86,106 @@ class PersonalLibraryTests(unittest.TestCase):
         self.assertIn(b'outside the personal preview', self.launch(succeeds=False))
         self.assertEqual(json.loads((state/'projects.json').read_bytes()), [project])
 
+    def test_existing_preview_refreshes_only_synced_claude_skills(self):
+        self.skill('.agents', 'editable')
+        self.launch()
+        edited = self.profile/'.agents/skills/editable/SKILL.md'
+        edited.write_bytes(edited.read_bytes()+b'Local changes')
+        source = self.base/'claude/skills/synced/account-123/motion-rules'
+        source.mkdir(parents=True)
+        file = source/'SKILL.md'
+        file.write_bytes(b'---\nname: motion-rules\ndescription: Updated rules\n---\nTest')
+        (source/'.env').write_bytes(b'synthetic')
+        self.skill('claude', 'created-after-preview')
+        rows = self.launch()
+        self.assertEqual({r['name'] for r in rows}, {'editable','motion-rules'})
+        item = next(r for r in rows if r['name']=='motion-rules')
+        self.assertTrue(item['readOnly'])
+        self.assertTrue(Path(item['library']).is_relative_to(self.profile))
+        self.assertFalse(list(self.profile.rglob('.env')))
+        file.write_bytes(file.read_bytes().replace(b'Updated rules', b'Current rules'))
+        after = next(r for r in self.launch() if r['name']=='motion-rules')
+        self.assertEqual(after['id'], item['id'])
+        self.assertEqual(after['description'], 'Current rules')
+        self.assertTrue(edited.read_bytes().endswith(b'Local changes'))
+        self.assertTrue((source/'.env').is_file())
+        file.unlink()
+        self.assertEqual([r['name'] for r in self.launch()], ['editable'])
+
+    def test_first_copy_reserves_only_the_claude_sync_container(self):
+        ordinary = self.skill('.agents', 'synced')
+        # An unexpected top-level document must not cause the entire sync
+        # container to be copied as a user-editable skill.
+        container = self.skill('claude', 'synced').parent
+        group = container / 'account-123456789-should-not-be-stored'
+        item = group / 'synced'
+        item.mkdir(parents=True)
+        (item / 'SKILL.md').write_bytes(ordinary.read_bytes())
+        rows = self.launch()
+        self.assertEqual(sorted(bool(row.get('readOnly')) for row in rows), [False, True])
+        self.assertEqual((self.profile / '.agents/skills/synced/SKILL.md').read_bytes(), ordinary.read_bytes())
+        cache = self.profile / '.claude/skills/synced'
+        self.assertFalse((cache / 'SKILL.md').exists())
+        cached_group, = [path for path in cache.iterdir() if path.is_dir()]
+        self.assertRegex(cached_group.name, r'^[0-9a-f]{16}$')
+        self.assertTrue((cached_group / 'synced/SKILL.md').is_file())
+        self.assertFalse((cache / group.name).exists())
+
+    def test_alias_to_claude_synced_skill_cannot_create_an_editable_copy(self):
+        source = self.base / 'claude/skills/synced/account/rules'
+        source.mkdir(parents=True)
+        (source / 'SKILL.md').write_bytes(b'---\nname: rules\ndescription: Shared rules\n---\nTest')
+        alias = self.base / '.agents/skills/rules'
+        alias.parent.mkdir(parents=True)
+        if os.name == 'nt':
+            subprocess.run(['cmd.exe', '/d', '/c', 'mklink', '/J', str(alias), str(source)],
+                           check=True, capture_output=True)
+        else:
+            alias.symlink_to(source, target_is_directory=True)
+        synced, = self.launch()
+        self.assertTrue(synced['readOnly'])
+        self.assertFalse((self.profile / '.agents/skills/rules').exists())
+        self.assertTrue((alias / 'SKILL.md').samefile(source / 'SKILL.md'))
+
+    def test_temporary_directory_errors_keep_the_last_synced_snapshot(self):
+        container = self.base / 'claude/skills/synced'
+        group = container / 'account'
+        skill = group / 'rules'
+        skill.mkdir(parents=True)
+        entry = skill / 'SKILL.md'
+        original = b'---\nname: rules\ndescription: Initial rules\n---\nOriginal'
+        entry.write_bytes(original)
+        self.launch()
+        cache = self.profile / '.claude/skills/synced'
+        cached, = cache.glob('*/rules/SKILL.md')
+        changed = original.replace(b'Initial rules', b'Updated rules')
+        entry.write_bytes(changed)
+        scan, listing = os.scandir, Path.iterdir
+        for blocked in (container, group, skill):
+            def deny_listing(path):
+                if path == blocked:
+                    raise PermissionError('Synthetic inaccessible directory')
+                return listing(path)
+
+            def denied(path):
+                if not isinstance(path, int) and Path(path) == blocked:
+                    raise PermissionError('Synthetic inaccessible directory')
+                return scan(path)
+
+            with self.subTest(blocked=blocked), patch.dict(os.environ, self.env, clear=True), patch(
+                    'os.scandir', side_effect=denied), patch.object(Path, 'iterdir', deny_listing):
+                counts = personal_library._refresh_synced(self.profile)
+                self.assertTrue(counts.get('syncStale'), counts)
+                self.assertGreater(counts['syncSkipped'], 0)
+                self.assertEqual(counts['synced'], 1)
+                self.assertEqual(cached.read_bytes(), original)
+                self.assertEqual(entry.read_bytes(), changed)
+        with patch.dict(os.environ, self.env, clear=True):
+            counts = personal_library._refresh_synced(self.profile)
+        self.assertFalse(counts.get('syncStale'))
+        self.assertEqual(counts['syncSkipped'], 0)
+        self.assertEqual(cached.read_bytes(), changed)
+
     def test_honors_custom_source_but_rejects_live_root_overrides(self):
         self.skill('.agents', 'unselected')
         self.skill('custom', 'custom')

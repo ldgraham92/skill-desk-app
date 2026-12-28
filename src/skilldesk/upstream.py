@@ -1,4 +1,5 @@
-"""Explicit GitHub checks and three-way file review; repository content is never run."""
+"""Explicit GitHub and offline export checks with three-way file review."""
+from copy import deepcopy
 import hashlib
 import json
 import os
@@ -46,6 +47,10 @@ def bytes_map(folder):
     return {name:(folder/name).read_bytes() for name in inventory(folder)}
 
 
+def is_claude_export(record):
+    return (record.get('upstream') or {}).get('type') == 'claude-export'
+
+
 def merge_files(base, local, upstream):
     """Resolve unchanged sides and non-overlapping text edits; keep conflicts explicit."""
     merged={};conflicts=[];changes=[]
@@ -64,7 +69,8 @@ def merge_files(base, local, upstream):
                     result=run_process(['git','merge-file','-p',*[str(p) for p in paths]],capture_output=True,timeout=10,**subprocess_options())
                     if result.returncode==0:chosen=result.stdout
                     else:conflict=True;chosen=b
-            except UnicodeError:conflict=True;chosen=b
+            # Offline review still works on desktops without Git.
+            except (UnicodeError, FileNotFoundError):conflict=True;chosen=b
         else:conflict=True;chosen=b
         if chosen is not None:merged[name]=chosen
         if conflict:conflicts.append(dict(file=name,localDeleted=b is None,upstreamDeleted=c is None,**{k:v for k,v in file_diff(b,c,name).items() if k!='file'}))
@@ -78,11 +84,17 @@ def merge_files(base, local, upstream):
 class Upstream:
     def __init__(self,manager):self.manager=manager;self.previews={}
 
+    def require_repository(self, folder):
+        record = self.manager.registry.get(str(folder), {})
+        if is_claude_export(record):
+            raise ValueError('Choose a new Claude export to compare this skill. Repository revisions and pins are unavailable.')
+        return record
+
     def bootstrap(self,folder,progress=None):
         """Recover the recorded original revision for imports made before baselines existed."""
         from .management import metadata,validate_folder
         folder=Path(folder);manager=self.manager
-        record=dict(manager.registry.get(str(folder),{}))
+        record=deepcopy(self.require_repository(folder))
         match=re.fullmatch(r'(https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@([a-f0-9]{40})(?::(.*))?',record.get('source',''))
         if not match:raise ValueError('The original repository and exact commit were not recorded. Import that revision to establish its baseline.')
         expected=tree_digest(folder);name=metadata((folder/'SKILL.md').read_text(encoding='utf-8'))['name']
@@ -110,8 +122,15 @@ class Upstream:
 
     def provenance(self,folder):
         folder=Path(folder);record=self.manager.registry.get(str(folder),{})
-        baseline=record.get('baseline');base=self.manager.state/'baselines'/str(baseline)
-        baseline_ok=bool(baseline and base.is_dir())
+        if is_claude_export(record):
+            try:
+                base = self._export_baseline(record)
+            except (OSError, ValueError):
+                base = None
+        else:
+            baseline = record.get('baseline')
+            base = self.manager.state / 'baselines' / str(baseline) if baseline else None
+        baseline_ok = base is not None and base.is_dir()
         archives=[]
         for file in (self.manager.state/'archive').glob('*/record.json'):
             try:
@@ -124,7 +143,7 @@ class Upstream:
     def pin(self,folder,revision):
         if not isinstance(revision,str) or len(revision)>200 or revision.startswith('-') or any(c.isspace() for c in revision):raise ValueError('Invalid pin.')
         with self.manager.lock:
-            record=self.manager.registry.get(str(folder))
+            record=self.require_repository(folder)
             if not record or not record.get('upstream'):raise ValueError('This skill has no recorded upstream source.')
             if revision=='installed':revision=record['upstream']['commit']
             if revision and not re.fullmatch(r'[a-f0-9]{40}',revision):raise ValueError('Pin a full commit ID. Check a branch or tag first to resolve its immutable revision.')
@@ -135,7 +154,7 @@ class Upstream:
         from .management import validate_folder
         manager=self.manager;folder=Path(folder)
         with manager.lock:
-            record=dict(manager.registry.get(str(folder),{}));origin=record.get('upstream')
+            record=deepcopy(self.require_repository(folder));origin=record.get('upstream')
             if not origin or not record.get('baseline'):raise ValueError('This import predates upstream tracking. Import its exact installed revision once to establish a comparison baseline.')
             if not status_only and len(self.previews)>=10:raise ValueError('Discard an update review before checking another.')
             expected=tree_digest(folder);local=bytes_map(folder)
@@ -149,16 +168,72 @@ class Upstream:
             validate_folder(selected);remote=bytes_map(selected)
             if status_only:
                 return 'Up to date' if base == remote else 'Update available'
-            merged,conflicts,changes,renames=merge_files(base,local,remote)
-            if tree_digest(folder)!=expected:raise ValueError('Installed files changed during the check. Check again.')
-            token=uuid.uuid4().hex
-            snapshot=Path(manager.temporary.name)/('upstream-'+token);shutil.copytree(selected,snapshot)
-            review=dict(id=token,folder=str(folder),expected=expected,commit=commit,previous=origin['commit'],ref=ref or record.get('pin') or origin.get('ref',''),
-                        changes=changes,conflicts=conflicts,renames=renames,upToDate=not changes,localChanges=local!=base)
-            self.previews[token]=dict(review=review,merged=merged,local=local,remote=remote,snapshot=snapshot,origin=origin,record=record)
-            return review
+            return self._review(folder, record, expected, base, local, remote, selected, commit,
+                                ref or record.get('pin') or origin.get('ref', ''))
+
+    def _export_baseline(self, record):
+        token = record.get('baseline')
+        if not isinstance(token, str) or not re.fullmatch(r'[a-zA-Z0-9_-]+', token):
+            raise ValueError('Claude export baseline unavailable. Import the original export again.')
+        path = self.manager.state / 'baselines' / token
+        if (not path.is_dir() or path.parent.is_symlink() or path.is_symlink()
+                or tree_digest(path) != record['upstream'].get('commit')):
+            raise ValueError('Claude export baseline changed or is missing. Import the original export again.')
+        return path
+
+    def check_export(self, folder, selected, *, markdown_only=False):
+        """Compare a server-staged export. The caller may discard its staging directory on return."""
+        from .management import metadata, validate_folder
+        folder, selected = Path(folder), Path(selected)
+        with self.manager.lock:
+            record = deepcopy(self.manager.registry.get(str(folder), {}))
+            if not is_claude_export(record):
+                raise ValueError('This skill was not installed from a tracked Claude export.')
+            if len(self.previews) >= 10:
+                raise ValueError('Discard an update review before checking another.')
+            base = bytes_map(self._export_baseline(record))
+            if markdown_only and set(base) - {'SKILL.md'}:
+                raise ValueError('This skill includes supporting files. Choose a complete .zip or .skill export to review changes to them.')
+            expected = tree_digest(folder)
+            local = bytes_map(folder)
+        commit = tree_digest(selected)
+        name = validate_folder(selected)['name']
+        if (name != folder.name
+                or any(metadata(files.get('SKILL.md', b'').decode('utf-8'))['name'] != name for files in (base, local))):
+            raise ValueError('The Claude export name must match the installed skill. Import it separately.')
+        return self._review(folder, record, expected, base, local, bytes_map(selected), selected, commit, '')
+
+    def _review(self, folder, record, expected, base, local, remote, selected, commit, ref):
+        merged, conflicts, changes, renames = merge_files(base, local, remote)
+        token = uuid.uuid4().hex
+        snapshot = Path(self.manager.temporary.name) / ('upstream-' + token)
+        origin = record['upstream']
+        review = dict(id=token, folder=str(folder), expected=expected, commit=commit, previous=origin['commit'],
+                      ref=ref, changes=changes, conflicts=conflicts, renames=renames,
+                      upToDate=not changes, localChanges=local != base)
+        try:
+            shutil.copytree(selected, snapshot)
+            if is_claude_export(record):
+                if tree_digest(selected) != commit or tree_digest(snapshot) != commit:
+                    raise ValueError('The Claude export changed during review. Choose it again.')
+                review.update(sourceType='claude-export', upToDate=base == remote)
+            with self.manager.lock:
+                if self.manager.registry.get(str(folder)) != record or tree_digest(folder) != expected:
+                    raise ValueError('Installed files changed during the check. Check again.')
+                if len(self.previews) >= 10:
+                    raise ValueError('Discard an update review before checking another.')
+                self.previews[token] = dict(review=review, merged=merged, local=local, remote=remote,
+                                            snapshot=snapshot, origin=origin, record=record)
+                return review
+        except Exception:
+            shutil.rmtree(snapshot, ignore_errors=True)
+            raise
 
     def prepare(self,data):
+        with self.manager.lock:
+            return self._prepare(data)
+
+    def _prepare(self,data):
         from .management import validate_folder
         row=self.previews.get(data.get('id'))
         if not row:raise ValueError('Update review expired. Check again.')
@@ -166,6 +241,13 @@ class Upstream:
         if self.manager.registry.get(str(folder)) != row['record']:
             raise ValueError('Installation tracking changed after update review. Check again.')
         if tree_digest(folder)!=review['expected']:raise ValueError('Installed files changed after update review.')
+        export = is_claude_export(row['record'])
+        if export:
+            if data.get('revision') or data.get('pin'):
+                raise ValueError('Claude exports do not support revisions or pins.')
+            self._export_baseline(row['record'])
+            if tree_digest(row['snapshot']) != review['commit']:
+                raise ValueError('The Claude export changed after review. Choose it again.')
         choices=data.get('resolutions',{})
         if not isinstance(choices,dict):raise ValueError('Choose how to resolve each conflicting file.')
         merged=dict(row['merged'])
@@ -188,17 +270,27 @@ class Upstream:
                 if original.is_file():path.chmod(original.stat().st_mode & 0o777)
             if validate_folder(root)['name'] != folder.name:
                 raise ValueError('The updated skill name no longer matches this folder. Import it separately.')
-            result=self.manager.stage([root],'Repo Installed',row['origin']['repo']+'@'+review['commit']+':'+row['origin']['path'],folder.parent,[folder.parent])
+            if export:
+                kind, source = 'Package Imported', 'Claude export'
+                origin = dict(type='claude-export', commit=review['commit'])
+            else:
+                kind = 'Repo Installed'
+                source = row['origin']['repo']+'@'+review['commit']+':'+row['origin']['path']
+                origin = dict(row['origin'], commit=review['commit'], ref=review['ref'])
+            result=self.manager.stage([root],kind,source,folder.parent,[folder.parent])
             draft=self.manager.drafts[result['draft']]
-            draft['upstream']={'0':dict(row['origin'],commit=review['commit'],ref=review['ref'])}
+            draft['upstream']={'0':origin}
             draft['baselines']={'0':row['snapshot']}
             draft['updateExpected']=review['expected']
             # Keep later draft edits and file revisions bound to the reviewed copy.
             draft['editTarget']=[folder.name, review['expected']]
             result['updateReview']=review
+            # The draft now owns the snapshot. A second submit cannot create another draft.
+            self.previews.pop(review['id'])
             return result
 
     def discard(self,token):
-        row=self.previews.pop(token,None)
-        if row and not any(row['snapshot'] in draft.get('baselines',{}).values() for draft in self.manager.drafts.values()):shutil.rmtree(row['snapshot'],ignore_errors=True)
-        return dict(discarded=bool(row))
+        with self.manager.lock:
+            row=self.previews.pop(token,None)
+            if row and not any(row['snapshot'] in draft.get('baselines',{}).values() for draft in self.manager.drafts.values()):shutil.rmtree(row['snapshot'],ignore_errors=True)
+            return dict(discarded=bool(row))

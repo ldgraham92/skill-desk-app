@@ -12,6 +12,10 @@ function showSnapshotSummary() {
         <div><dt>Supporting files or folders omitted</dt><dd>${esc(omitted)}</dd></div>
         <div><dt>Unavailable locations</dt><dd>${esc(unavailable)}</dd></div>
       </dl>
+      <h3>Claude synced · ${esc(personalSnapshot.synced ?? 0)} read-only</h3>
+      <p class="manage-note">Each launch checks this computer’s Claude sync folder. Skills available only in your account need a local export.</p>
+      ${personalSnapshot.syncStale ? '<p role="status">Claude’s sync folder was unavailable. Showing the last saved copy.</p>' : personalSnapshot.syncSkipped ? `<p role="status">Synced items skipped · ${esc(personalSnapshot.syncSkipped)}</p>` : ''}
+      <button class="button" id="snapshot-import-claude">Import Claude exports…</button>
       <p class="manage-note">Skipped skills were left out entirely. Copied skills may omit links, caches, private files and items over the size limit. Unavailable locations include registered projects and library folders that could not be copied.</p>
       <h3>Where changes go</h3>
       <p>Edits, imports and archives stay in <code>~/.skill-desk-personal-preview</code>. This preview has no active connection to your agents or original folders. Changes never sync back.</p>`,
@@ -26,7 +30,12 @@ if (window.skillDeskMode && window.skillDeskMode !== 'local') {
     modeBanner.innerHTML =
       '<span><strong>Local copy</strong> · Edits stay here. Originals unchanged. Agents disconnected.</span><button id="snapshot-summary" aria-haspopup="dialog">Snapshot summary</button>';
     const summary = modeBanner.querySelector('button');
-    if (personalSnapshot.skipped || personalSnapshot.omitted || personalSnapshot.unavailable) {
+    if (
+      personalSnapshot.skipped ||
+      personalSnapshot.omitted ||
+      personalSnapshot.unavailable ||
+      personalSnapshot.syncSkipped
+    ) {
       summary.insertAdjacentHTML(
         'afterbegin',
         '<span role="img" aria-label="Some items left out">⚠ </span>',
@@ -150,6 +159,7 @@ function dialogHeader(title) {
 }
 async function api(path, body) {
   const bindsWorkspace = [
+    '/api/claude-preview',
     '/api/package-preview',
     '/api/collection-preview',
     '/api/nearby-preview',
@@ -167,6 +177,7 @@ async function api(path, body) {
     typeof projectSelection !== 'undefined' &&
     projectSelection &&
     [
+      '/api/claude-preview',
       '/api/package-preview',
       '/api/collection-preview',
       '/api/nearby-preview',
@@ -1081,7 +1092,7 @@ function previewPackage(result) {
   }
   showDialog(
     dialogHeader('Review skills') +
-      `<p>Destination: ${esc(result.destination || 'Default library')}</p><p class="manage-note">Discovered by ${(result.discoverableBy || []).map(harnessLabel).join(', ') || harnessLabel(result.target || 'codex')}.</p><p>Select the skills to install. Skills with a conflict cannot be selected. Each blocked skill shows the reason below. Included scripts are copied, never executed by the import.</p>${result.candidates.some(isPackageDuplicate) ? `<div class="package-conflicts"><label class="checkbox-label"><input type="checkbox" id="hide-package-duplicates"> Hide duplicates (${result.candidates.filter(isPackageDuplicate).length})</label><p id="package-conflict-summary" role="status"></p><p>Skill-Desk keeps the existing copy and does not overwrite it. To replace it, discard this preview, remove the existing skill in Manage (it is archived), then import the package again. For a separately managed skill, remove it through its source CLI first.</p></div>` : ''}<div class="package-list" id="package-candidates">${result.candidates.map((s) => `<article class="manage-row" data-conflict="${isPackageDuplicate(s)}"><div><label class="checkbox-label"><input type="checkbox" name="package-candidate" value="${esc(s.candidate)}" ${s.conflict ? 'disabled' : 'checked'}> ${esc(s.name)}</label><p>${esc(s.description)}</p>${harnessBadges(s)}${(s.compatibility?.issues || []).map((x) => `<p class="manage-note">${esc(x.message)}</p>`).join('')}${s.conflict ? `<p class="form-error">${esc(s.conflict)}</p>` : ''}<details><summary>Review instructions and ${s.files.length} files</summary><ul>${s.files.map((f) => `<li>${esc(f)}</li>`).join('')}</ul><pre class="skill-preview">${esc(s.content)}</pre></details></div></article>`).join('')}</div><p id="form-message" role="status"></p><div class="manage-actions"><button class="button" id="discard-draft">Discard preview</button><button class="button primary" id="install-package">Install selected skills (0)</button></div>`,
+      `<p>Destination: ${esc(result.destination || 'Default library')}</p><p class="manage-note">Discovered by ${(result.discoverableBy || []).map(harnessLabel).join(', ') || harnessLabel(result.target || 'codex')}.</p><p>Select the skills to install. Skills with a conflict cannot be selected. Each blocked skill shows the reason below. Included scripts are copied, never executed by the import.</p>${result.candidates.some(isPackageDuplicate) ? `<div class="package-conflicts"><label class="checkbox-label"><input type="checkbox" id="hide-package-duplicates"> Hide duplicates (${result.candidates.filter(isPackageDuplicate).length})</label><p id="package-conflict-summary" role="status"></p><p>Existing copies stay in place. For a previous Claude export, use Origin and updates to compare a newer export. Claude synced skills are read-only.</p></div>` : ''}<div class="package-list" id="package-candidates">${result.candidates.map((s) => `<article class="manage-row" data-conflict="${isPackageDuplicate(s)}"><div><label class="checkbox-label"><input type="checkbox" name="package-candidate" value="${esc(s.candidate)}" ${s.conflict ? 'disabled' : 'checked'}> ${esc(s.name)}</label><p>${esc(s.description)}</p>${harnessBadges(s)}${(s.compatibility?.issues || []).map((x) => `<p class="manage-note">${esc(x.message)}</p>`).join('')}${s.conflict ? `<p class="form-error">${esc(s.conflict)}</p>` : ''}<details><summary>Review instructions and ${s.files.length} files</summary><ul>${s.files.map((f) => `<li>${esc(f)}</li>`).join('')}</ul><pre class="skill-preview">${esc(s.content)}</pre></details></div></article>`).join('')}</div><p id="form-message" role="status"></p><div class="manage-actions"><button class="button" id="discard-draft">Discard preview</button><button class="button primary" id="install-package">Install selected skills (0)</button></div>`,
   );
   updatePackageSelection();
 }

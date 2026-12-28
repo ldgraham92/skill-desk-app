@@ -564,7 +564,7 @@ document.addEventListener('click', async (e) => {
       .filter((s) => s.id !== source.value)
       .map(
         (s) =>
-          `<label class="checkbox-label"><input type="checkbox" data-sync-target="${esc(s.id)}" ${s.linked ? 'disabled' : ''}>${esc(s.location)}${s.linked ? ' (linked)' : ''}</label>`,
+          `<label class="checkbox-label"><input type="checkbox" data-sync-target="${esc(s.id)}" ${s.linked || s.readOnly ? 'disabled' : ''}>${esc(s.location)}${s.readOnly ? ' (Claude synced · read-only)' : s.linked ? ' (linked)' : ''}</label>`,
       )
       .join('');
   };
