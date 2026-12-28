@@ -44,7 +44,8 @@ WEB_ASSETS = {
        for name in ('library', 'projects', 'discover', 'recommendations', 'first-step')},
     **{'/'+name: (name, 'text/css' if name.endswith('.css') else 'text/javascript')
        for name in ('library.js', 'sync.js', 'exit.js', 'manage.js', 'manage.css', 'workspace.js', 'onboarding.js',
-                    'experience.js', 'workbench.js', 'maintenance.js')},
+                    'experience.js', 'workbench.js', 'maintenance.js', 'desk-store.js',
+                    'artwork.js', 'artwork.css', 'gallery.js', 'gallery.css')},
 }
 
 
@@ -438,6 +439,10 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
         result = manager.job('recommend', dict(request,requestId=payload.get('requestId')), recommendations.run)
         return result
 
+    def post_desk_preference(action, payload):
+        from .desk_preferences import preference
+        return preference(manager.state, payload)
+
     def post_preferences(action, payload):
         preferences = read_preferences()
         if 'saved' in payload:
@@ -697,6 +702,7 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
         'usage-discard': Action(post_usage_discard),
         'recommend': Action(post_recommend),
         'preferences': Action(post_preferences),
+        'desk-preference': Action(post_desk_preference, limit=4_100_000),
         'provider': Action(post_provider),
         'nearby-start': Action(post_nearby_start),
         'nearby-status': Action(post_nearby_status, independent=True),
@@ -878,7 +884,7 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
                     if handler is None:
                         self.json_reply(404, {'error': 'Unknown action'}); return
                     result = handler(action, payload)
-                if not action.startswith('exit-') and (action != 'workbench' or payload.get('op') not in {'overview','search'}):
+                if action != 'desk-preference' and not action.startswith('exit-') and (action != 'workbench' or payload.get('op') not in {'overview','search'}):
                     catalog.notify()
                 self.json_reply(200, result)
             except Exception as e:

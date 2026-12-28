@@ -95,6 +95,7 @@ async function syncCatalog() {
     if (signature !== lastCatalog) {
       lastCatalog = signature;
       skills.splice(0, skills.length, ...data.skills);
+      gallery.load(skills);
       if (view !== 'manage') refreshView(render);
     }
     const footer = document.querySelector('.sidebar footer');
