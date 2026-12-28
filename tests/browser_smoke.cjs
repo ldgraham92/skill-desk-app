@@ -593,6 +593,73 @@ const [url,fixture,out]=process.argv.slice(2);
   await page.setViewportSize({width:1440,height:900});
   await page.locator('#search').fill('');
  });
+ await checked('The file picker preserves repeated spaces and notices a missing selection',async()=>{
+  const dir=fixture+'/skills/context-edit/references',first=dir+'/nested file.md',second=dir+'/nested  file.md';
+  fs.mkdirSync(dir,{recursive:true});
+  fs.writeFileSync(first,'First document');fs.writeFileSync(second,'Second document');
+  try {
+   await page.locator('.skill-row[data-skill="context-edit"]').click();
+   await page.locator('.panel-tabs [data-panel=Files]').click();
+   const picker=page.locator('#desk-file');
+   await picker.selectOption('references/nested  file.md');
+   await page.locator('.file-text').filter({hasText:'Second document'}).waitFor();
+   fs.unlinkSync(second);
+   await page.evaluate(()=>refreshView(render));
+   await page.locator('#desk-file option:checked').filter({hasText:'File unavailable'}).waitFor({state:'attached'});
+   await picker.selectOption('SKILL.md');
+   await page.locator('.file-text').filter({hasText:'name: context-edit'}).waitFor();
+   await page.locator('.panel-tabs [data-panel=Overview]').click();
+  } finally {
+   fs.rmSync(first,{force:true});fs.rmSync(second,{force:true});
+  }
+ });
+ await checked('Failed bookmarks can be retried without inverting their state',async()=>{
+  await page.locator('.skill-row[data-skill="context-edit"]').click();
+  const mark=page.locator('#save'),old=await mark.getAttribute('aria-pressed');
+  await page.evaluate(()=>{
+   const fetch=window.fetch;
+   window.fetch=(url,options)=>{
+    if(url==='/api/preferences'&&options?.method==='POST'&&JSON.parse(options.body).saved){
+     window.fetch=fetch;
+     return Promise.reject(Error('Synthetic save failure'));
+    }
+    return fetch(url,options);
+   };
+  });
+  await mark.click();
+  await page.locator('#toast').filter({hasText:'Could not update Saved'}).waitFor();
+  assert.equal(await mark.getAttribute('aria-pressed'),old);
+  await mark.click();
+  await page.locator('#save[aria-pressed="'+(old==='false')+'"]').waitFor();
+  assert.equal((await page.evaluate(()=>api('/api/preferences'))).saved.includes('context-edit'),old==='false');
+  await mark.click();
+  await page.locator('#save[aria-pressed="'+old+'"]').waitFor();
+ });
+ await checked('A slow artwork save cannot silently discard a second choice',async()=>{
+  await page.locator('.skill-row[data-skill="context-edit"]').click();
+  await page.locator('#change-art').click();
+  await page.locator('[data-art=review]').click();
+  let release;
+  const gate=new Promise(resolve=>release=resolve);
+  const saving=request=>request.url().endsWith('/api/desk-preference')&&request.postDataJSON().key==='artwork.context-edit';
+  const delay=async route=>{if(saving(route.request()))await gate;await route.continue();};
+  await page.route('**/api/desk-preference',delay);
+  try {
+   const req=page.waitForRequest(saving);
+   await page.locator('#art-save').click();await req;
+   assert.equal(await page.locator('#art-auto').isDisabled(),true);
+   assert.equal(await page.locator('[data-art=debug]').isDisabled(),true);
+  } finally {
+   release();
+   await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});
+   await page.unroute('**/api/desk-preference',delay);
+  }
+  await page.locator('#change-art').click();
+  assert.equal(await page.locator('#art-label').innerText(),'Code review');
+  await page.locator('#art-auto').click();
+  await page.locator('#art-save').click();
+  await page.locator('dialog.skill-dialog').waitFor({state:'hidden'});
+ });
  await require('./quick_browser.cjs')({page,checked,fixture,close,out});
  await require('./insights_browser.cjs')({page,checked,fixture,close,out});
  await checked('Unavailable projects reopen the right repository through a reviewed preview',async()=>{
@@ -619,6 +686,7 @@ const [url,fixture,out]=process.argv.slice(2);
   assert.equal((await registration()).available,true);
   assert.deepEqual(fs.readdirSync(newPath),['.git']);
  });
+ await require('./workflow_browser.cjs')({page,checked,fixture,close,out,api});
  await checked('No runtime or console errors',async()=>assert.deepEqual(errors,[]));
  }catch(error){fs.writeFileSync(out+'/failure.txt',await page.locator('body').innerText());await page.screenshot({animations:'disabled',path:out+'/failure.png'});throw error;}finally{fs.writeFileSync(out+'/checks.json',JSON.stringify({url,checks,errors},null,2));await browser.close();}
  console.log(JSON.stringify(checks));

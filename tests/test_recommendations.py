@@ -163,6 +163,35 @@ class UsageTests(unittest.TestCase):
         self.assertFalse(any(s['available'] for s in sources(self.roots)))
         self.assertTrue(scan(['codex'],30,self.roots,self.now)['notes'])
 
+    def test_excluded_projects_do_not_resurface_in_unattributed_global_history(self):
+        excluded = str(self.base/'private')
+        secret = '$run explain this private report'
+        self.jsonl(self.roots['codex']/'history.jsonl', [dict(ts=self.now - 10, text=secret)])
+        for name, text in [('private', secret), ('public', '$run review the release notes')]:
+            self.jsonl(self.roots['codex']/f'sessions/{name}.jsonl', [
+                dict(type='session_meta', payload=dict(cwd=str(self.base/name))),
+                dict(timestamp=self.iso, type='event_msg', payload=dict(type='user_message', message=text))])
+        self.jsonl(self.roots['claude']/'history.jsonl', [
+            dict(timestamp=self.now, display='Unknown sensitive project'),
+            dict(timestamp=self.now, project='relative', display='Relative sensitive project')])
+        options = dict(exclusions={'projects': [excluded]})
+        sample = scan(['codex', 'claude'], 30, self.roots, self.now, **options)
+        self.assertEqual([e['text'] for e in sample['excerpts']], ['$run review the release notes'])
+        self.assertEqual(sample['coverage']['codex']['excludedPrompts'], 2)
+        self.assertEqual(sample['coverage']['claude']['excludedPrompts'], 2)
+        self.assertIn('unidentified', ' '.join(sample['notes']))
+        counts = scan(['codex'], 30, self.roots, self.now, invocation_names={'codex': {'run'}}, **options)
+        self.assertEqual(counts['counts'][0]['count'], 1)
+        self.assertEqual(scan(['claude'], 30, self.roots, self.now)['sampled'], 2)
+
+    def test_invalid_project_metadata_does_not_break_the_rest_of_a_sample(self):
+        project = str(self.base/'project')
+        self.jsonl(self.roots['claude']/'history.jsonl', [
+            dict(timestamp=self.now, project=project + '/bad\0path', display='Unknown project metadata'),
+            dict(timestamp=self.now, project=project, display='Review the release notes')])
+        sample = scan(['claude'], 30, self.roots, self.now, project_path=project)
+        self.assertEqual([e['text'] for e in sample['excerpts']], ['Review the release notes'])
+
     def test_project_history_excludes_other_and_unknown_repositories(self):
         project=str(self.base/'repo')
         self.jsonl(self.roots['codex']/'history.jsonl',[dict(ts=self.now,text='Unattributed global history prompt')])

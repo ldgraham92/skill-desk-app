@@ -83,15 +83,36 @@ function showToolResult(job) {
         `<p>${esc(harnessLabel(r.provider))} returned the expected structured response using ${esc(r.model || 'its configured default model')}.</p><p>Tested ${esc(new Date(r.checkedAt * 1000).toLocaleString())}. This checks a small synthetic request, not future availability.</p>`,
     );
     loadProviders();
-  } else {
-    usageSample = job.result;
-    usageSample.excerpts.forEach((e) => (e.selected = true));
-    usageFilters = { project: '', date: '', text: '' };
-    modal.close();
-    view = 'manage';
-    manageTab = 'for-you';
-    renderManage();
+  } else showHistorySample(job.result);
+}
+// Saved reviews and scans finished in the background can belong to a
+// different workspace, agent or timeframe than the current controls.
+function showHistorySample(sample) {
+  usageRevision++;
+  usageSample = sample;
+  usageConfig = {
+    provider: sample.target,
+    days: sample.days,
+    scope: sample.scope,
+  };
+  const project = sample.project?.id || '';
+  if (project !== projectSelection || (project && projectAgent !== sample.target)) {
+    projectSelection = project;
+    if (project) projectAgent = sample.target;
+    collectionTarget = project ? projectAgent : 'shared';
+    collectionSelection.clear();
+    useAgent = '';
+    clearFilters();
   }
+  recommendationResult = null;
+  usageError = '';
+  sample.excerpts.forEach((e) => (e.selected = true));
+  usageFilters = { project: '', date: '', text: '' };
+  modal.close();
+  view = 'manage';
+  manageTab = 'for-you';
+  renderManage();
+  if (!usageInfo) loadUsageInfo();
 }
 function duplicateForm(id) {
   const s = manageData.installed.find((s) => s.id === id);

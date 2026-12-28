@@ -50,12 +50,12 @@ function showDialog(body) {
   $('#dialog-title')?.focus();
 }
 function draftContext(id) {
-  return `${id}:${typeof projectSelection === 'undefined' ? '' : projectSelection}:${typeof projectAgent === 'undefined' ? '' : projectAgent}`;
+  return `${id}:${projectSelection}:${projectSelection ? projectAgent : ''}`;
 }
 function saveFormDraft() {
   const form = modal.querySelector('#create-form,#import-form');
   if (!form) return;
-  formDrafts[draftContext(form.id)] = Object.fromEntries(
+  formDrafts[form.dataset.draftKey] = Object.fromEntries(
     [...form.querySelectorAll('input,textarea,select')]
       .filter((e) => e.id && e.type !== 'file')
       .map((e) => [e.id, e.type === 'checkbox' ? e.checked : e.value]),
@@ -64,7 +64,10 @@ function saveFormDraft() {
 function restoreFormDraft() {
   const form = modal.querySelector('#create-form,#import-form');
   if (!form) return;
-  const values = formDrafts[draftContext(form.id)] || {};
+  // The previous form remains mounted while closed. Never reassign its
+  // contents to a new workspace when the next dialog opens.
+  form.dataset.draftKey = draftContext(form.id);
+  const values = formDrafts[form.dataset.draftKey] || {};
   for (const [id, value] of Object.entries(values)) {
     const el = document.getElementById(id);
     if (el) {
@@ -169,9 +172,15 @@ async function api(path, body) {
   }
 }
 
+// Manual and event-driven refreshes can complete in either order.
+let manageRequest = 0;
+let manageApplied = 0;
 async function loadManage(background = false) {
+  const request = ++manageRequest;
   try {
     const next = await api('/api/manage');
+    if (request < manageApplied) return;
+    manageApplied = request;
     const signature = JSON.stringify(next);
     manageData = next;
     window.SkillInsights?.observe(next.installed);
@@ -184,6 +193,7 @@ async function loadManage(background = false) {
     }
     if (!background) renderProviderControls();
   } catch (e) {
+    if (request < manageApplied) return;
     toast('Could not refresh installed copies. ' + e.message);
   }
 }
@@ -566,9 +576,27 @@ modal.addEventListener('change', async (e) => {
         e.target.value = '';
         return;
       }
-      $('#md-content').value = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true }).decode(
-        await file.arrayBuffer(),
-      );
+      const picker = e.target;
+      const content = $('#md-content');
+      const submit = picker.form.querySelector('[type="submit"]');
+      picker.disabled = content.disabled = submit.disabled = true;
+      try {
+        const text = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true }).decode(
+          await file.arrayBuffer(),
+        );
+        if (!picker.isConnected || !modal.open) return;
+        content.value = text;
+        $('#form-message').textContent = '';
+        saveFormDraft();
+      } catch {
+        if (!picker.isConnected || !modal.open) return;
+        picker.value = '';
+        errorMessage(
+          'Could not read this Markdown file as UTF-8. Choose another file or paste the text.',
+        );
+      } finally {
+        picker.disabled = content.disabled = submit.disabled = false;
+      }
     }
   }
 });

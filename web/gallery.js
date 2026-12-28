@@ -1,6 +1,7 @@
 'use strict';
 const gallery = (() => {
   const choices = new Map();
+  const saving = new Set();
   const key = (name) => 'artwork.' + name;
   const validImage = (src) =>
     typeof src === 'string' && /^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(src);
@@ -96,6 +97,7 @@ const gallery = (() => {
     return { png: canvas.toDataURL('image/png') };
   }
   function open(name) {
+    if (saving.has(name)) return toast('Artwork is still saving. Please try again.');
     if (!choices.has(name)) {
       toast('Artwork is still loading. Please try again.');
       load([{ name }]);
@@ -169,14 +171,19 @@ const gallery = (() => {
         const next = await decode(file.files[0]);
         if (ticket === version && file.isConnected && modal.open) selectChoice(next);
       } catch (err) {
-        if (ticket === version) error.textContent = err.message;
+        if (ticket === version) {
+          error.textContent = err.message;
+          save.disabled = false;
+        }
       } finally {
         file.value = '';
       }
     };
     save.onclick = async () => {
       const choice = draft;
-      save.disabled = true;
+      saving.add(name);
+      const controls = save.closest('.gallery-editor').querySelectorAll('button,input');
+      controls.forEach((control) => (control.disabled = true));
       try {
         if (choice) await deskStore.set(key(name), choice);
         else await deskStore.remove(key(name));
@@ -185,8 +192,11 @@ const gallery = (() => {
         if (save.isConnected) modal.close();
         toast(choice ? 'Artwork saved' : 'Automatic artwork restored');
       } catch (err) {
-        error.textContent = err.message;
-        save.disabled = false;
+        if (save.isConnected && modal.open) error.textContent = err.message;
+        else toast(err.message);
+        controls.forEach((control) => (control.disabled = false));
+      } finally {
+        saving.delete(name);
       }
     };
     search();

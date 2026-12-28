@@ -7,6 +7,7 @@ const skills = JSON.parse(document.getElementById('skill-data').textContent),
       (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
     );
 let saved = window.skillDeskSaved || [];
+let bookmarkWrites = Promise.resolve();
 let view = 'all',
   category = '',
   selected = location.hash.slice(1),
@@ -38,13 +39,24 @@ function skillInvocation(s, agent = promptProvider(s)) {
 }
 function skillPrompt(s, agent = promptProvider(s)) {
   const name = skillName(s);
+  const invocation = skillInvocation(s, agent);
+  let invoked = false;
   const prompt = String(s.prompt || '').replace(
     new RegExp(
-      '(^|[\\s`(])[$/]' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[\\s`,;!?)])',
+      '(^|[\\s`(])[$/]' +
+        name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') +
+        '(?=$|[\\s`,;!?)]|\\.(?:\\s|$))',
       'g',
     ),
-    (_, before) => before + (agent === 'opencode' ? name + ' skill' : skillInvocation(s, agent)),
+    (_, before) => {
+      invoked = true;
+      return before + (agent === 'opencode' ? name + ' skill' : invocation);
+    },
   );
+  // An authored example can be plain task text. Keep an explicit invocation
+  // in the command preview and the clipboard even when it was omitted.
+  if (!invoked && !(agent === 'opencode' && prompt.startsWith(invocation)))
+    return (invocation + ' ' + prompt).trim();
   return agent === 'opencode' && prompt.startsWith(name + ' skill') ? 'Use the ' + prompt : prompt;
 }
 function overview() {
@@ -138,25 +150,20 @@ document.addEventListener('click', async (e) => {
   } else if (b.dataset.copy) copy(b.dataset.copy, b.dataset.agent, b);
   else if (b.id === 'save' || b.dataset.bookmark) {
     const id = b.dataset.bookmark || selected;
-    saved = saved.includes(id) ? saved.filter((x) => x !== id) : [...saved, id];
-    let persisted = true;
-    try {
-      const response = await fetch('/api/preferences', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Skill-Desk-Token': window.skillDeskToken,
-        },
-        body: JSON.stringify({ saved }),
-      });
-      if (!response.ok) throw Error('Could not save preferences');
-    } catch {
-      persisted = false;
-    }
-    // A newer view already rendered from the updated saved list. A late
-    // response must not redraw it or move focus back to its Save button.
-    if (b.isConnected) refreshView(render);
-    toast(persisted ? 'Saved list updated' : 'Could not update Saved. Please retry.');
+    // Preferences store the whole list. Serialize clicks and build each new
+    // list from the last successful write, so failed saves can be retried.
+    bookmarkWrites = bookmarkWrites.then(async () => {
+      const next = saved.includes(id) ? saved.filter((x) => x !== id) : [...saved, id];
+      try {
+        await api('/api/preferences', { saved: next });
+      } catch {
+        toast('Could not update Saved. Please retry.');
+        return;
+      }
+      saved = next;
+      if (isLibrary()) refreshView(render);
+      toast('Saved list updated');
+    });
   } else if (b.id === 'reset') {
     view = 'all';
     category = '';

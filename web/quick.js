@@ -18,22 +18,33 @@
 
   const changed = () => window.dispatchEvent(new CustomEvent('skilldesk-templates'));
   let loaded = false;
-  const ready = deskStore
-    .get(key)
-    .then((saved) => {
+  async function loadTemplates() {
+    loaded = false;
+    try {
+      const saved = await deskStore.get(key);
+      const next = new Map();
       for (const [id, text] of Object.entries(saved || {})) {
         if (typeof text !== 'string' || text.length > 4000) continue;
         try {
           fields(text);
-          templates.set(id, text);
+          next.set(id, text);
         } catch {
           // An unreadable template must not break other skills.
         }
       }
+      templates = next;
       loaded = true;
       if (templates.size) changed();
-    })
-    .catch(() => toast('Could not load local prompt templates. Reopen the app to retry.'));
+    } catch {
+      toast('Could not load local prompt templates. Reopen the app to retry.');
+    }
+  }
+  let ready = loadTemplates();
+  async function reload() {
+    await ready;
+    ready = loadTemplates();
+    return ready;
+  }
 
   function prompt(s, agent, values = new Map()) {
     return (
@@ -231,7 +242,7 @@
     });
     // The first result for the active skill should copy the same text as
     // the visible command, even on shared libraries with several agents.
-    if (selectedAgent === 'all' && isLibrary()) {
+    if (isLibrary()) {
       const current = options.findIndex((o) => o.s.id === selected && o.agent === useAgent);
       if (current > 0) options.unshift(...options.splice(current, 1));
     }
@@ -594,5 +605,5 @@
     )
       $('#dialog-body').replaceChildren();
   });
-  window.QuickSkills = { open, prompt, fill };
+  window.QuickSkills = { open, prompt, fill, reload };
 })();

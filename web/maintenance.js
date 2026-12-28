@@ -555,7 +555,8 @@ document.addEventListener('click', async (e) => {
           );
           await loadProjects();
           if (reconnect) {
-            await Promise.all([syncCatalog(), loadManage()]);
+            saved = (await api('/api/preferences')).saved;
+            await Promise.all([syncCatalog(), loadManage(), window.QuickSkills.reload()]);
             refreshView(render);
           }
         } catch (error) {
@@ -589,13 +590,13 @@ document.addEventListener('click', async (e) => {
       await maintPage('history');
     }
     if (b.dataset.sampleOpen) {
-      usageSample = await maintApi('sample-open', { id: b.dataset.sampleOpen });
-      usageSample.excerpts.forEach((x) => (x.selected = true));
-      usageConfig.provider = usageSample.target;
-      modal.close();
-      view = 'manage';
-      manageTab = 'for-you';
-      renderManage();
+      if (!requireIdle()) return;
+      const sample = await maintApi('sample-open', { id: b.dataset.sampleOpen });
+      if (!b.isConnected || !modal.open) return;
+      if (sample.project && !projectData.some((p) => p.id === sample.project.id)) {
+        throw Error('Reconnect the original project before reopening this sample.');
+      }
+      showHistorySample(sample);
     }
     if (b.id === 'maint-save-sample') {
       const excerpts = usageSample.excerpts

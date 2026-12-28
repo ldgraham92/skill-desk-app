@@ -181,7 +181,8 @@ async function loadUsageInfo() {
     usageInfo = await api('/api/usage-sources');
     usageConfig.provider = projectSelection
       ? projectAgent
-      : usageInfo.providers.find(
+      : usageSample?.target ||
+        usageInfo.providers.find(
           (p) => p.id === usageInfo.selected && p.installed && p.historyAnalysis,
         )?.id ||
         usageInfo.providers.find((p) => p.installed && p.historyAnalysis)?.id ||

@@ -16,11 +16,16 @@ document.addEventListener('click', async (e) => {
     e.target.dataset.author ||
     (e.target.id === 'auto-descriptions' ? (e.target.checked ? 'on' : 'off') : '');
   if (!action) return;
+  const control = e.target;
+  control.disabled = true;
   try {
     descriptionStatus = await api('/api/descriptions', { action });
     paintDescriptions();
   } catch (err) {
+    if (control.id === 'auto-descriptions') control.checked = descriptionStatus.automatic;
     toast(err.message);
+  } finally {
+    control.disabled = false;
   }
 });
 // Capture only the replaced view. Keep dialogs and the search field alive.
@@ -84,11 +89,17 @@ function refreshView(draw) {
   scrollTo(x, y);
 }
 
+// Manual and event-driven refreshes can complete in either order.
+let catalogRequest = 0;
+let catalogApplied = 0;
 async function syncCatalog() {
+  const request = ++catalogRequest;
   try {
     const response = await fetch('/api/skills', { cache: 'no-store' });
     if (!response.ok) throw Error('Sync unavailable');
     const data = await response.json();
+    if (request < catalogApplied) return;
+    catalogApplied = request;
     descriptionStatus = data.descriptions;
     paintDescriptions();
     const signature = JSON.stringify(data.skills);
@@ -120,6 +131,7 @@ async function syncCatalog() {
       footer.append(details);
     }
   } catch (e) {
+    if (request < catalogApplied) return;
     document.querySelector('.sidebar footer').textContent =
       'Server disconnected. Showing last loaded skills.';
   }
@@ -147,6 +159,8 @@ window.rememberLibrary = () => {
       category,
       query,
       manageTab,
+      activeCollection,
+      collectionTarget,
       projectSelection,
       projectAgent,
       y: scrollY,
@@ -166,6 +180,12 @@ async function recoverLibrary() {
   const place = JSON.parse(value);
   await Promise.all([syncCatalog(), loadManage(), loadProjects()]);
   ({ view, selected, category, query, manageTab, projectSelection, projectAgent } = place);
+  if (projectSelection && !selectedProject()) projectSelection = '';
+  collectionTarget = projectSelection
+    ? projectAgent
+    : place.projectSelection
+      ? 'shared'
+      : place.collectionTarget || 'shared';
   harnessFilter = place.harnessFilter || 'all';
   librarySource = place.librarySource || 'all';
   filters = place.filters || {};
@@ -173,8 +193,13 @@ async function recoverLibrary() {
   useAgent = place.agent || '';
   document.body.classList.toggle('reading', Boolean(place.reading));
   $('#search').value = query;
-  if (view === 'manage') await selectManageTab(manageTab);
-  else render();
+  if (view === 'manage') {
+    await selectManageTab(manageTab);
+    if (manageTab === 'discover' && collectionData?.some((c) => c.id === place.activeCollection)) {
+      activeCollection = place.activeCollection;
+      renderManage();
+    }
+  } else render();
   scrollList = place.top || 0;
   if ($('.skill-list')) $('.skill-list').scrollTop = scrollList;
   scrollTo(0, place.y);

@@ -894,7 +894,11 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
                         UPDATE_GATE.resume(); self.json_reply(200, {'ready': False}); return
                     with manager.lock:
                         if UPDATE_GATE.pending: raise ValueError('Skill-Desk is installing an app update. Please wait for the restart.')
-                    if getattr(manager,'restoreRestartRequired',False):raise ValueError('Workspace settings were restored. Restart Skill-Desk before making further changes.')
+                    # The native window asks for unsaved work before it can close.
+                    # Restored settings still block ordinary jobs and library writes.
+                    if (getattr(manager, 'restoreRestartRequired', False)
+                            and action not in {'exit-review', 'exit-choice', 'exit-poll', 'exit-finish'}):
+                        raise ValueError('Workspace settings were restored. Restart Skill-Desk before making further changes.')
                     handler = route.handler if route else None
                     if action == 'native-test-report' and not (
                             os.environ.get('SKILL_DESK_TEST_MODE') == '1' and os.environ.get('SKILL_DESK_NATIVE_TEST_REPORT')):

@@ -29,6 +29,46 @@ module.exports = async function quickChecks({ page, checked, fixture, close, out
     });
 
   await checked(
+    'Agent guidance keeps the invocation even when the author left it out',
+    async () => {
+      // The synthetic author returns "Try this" with no skill prefix.
+      await page.locator('.skill-row[data-skill="new-example"]').click();
+      await page.locator('#use-agent').selectOption('cursor');
+      const command = '/new-example Try this';
+      assert.equal(await page.locator('#exact-command').textContent(), command);
+      await setClipboard();
+      await page.keyboard.press('Control+k');
+      await page.locator('#quick-query').fill('new-example');
+      await page.locator('#quick-option-0').waitFor();
+      assert.equal(await page.locator('#quick-command').textContent(), command);
+      await page.keyboard.press('Enter');
+      await waitClosed();
+      assert.equal(await page.evaluate(() => window.lastQuickCopy), command);
+      assert.equal(
+        await page.evaluate(() =>
+          skillPrompt({ name: 'example', prompt: 'Try $example. See /example.md.' }, 'cursor'),
+        ),
+        'Try /example. See /example.md.',
+      );
+    },
+  );
+
+  await checked('Filtering by agent keeps the selected copy first in the switcher', async () => {
+    const codex = page.locator('[data-agent-filter="codex"]');
+    await codex.click();
+    await page.locator('.skill-row[data-skill="browser-example"]').click();
+    await page.locator('[data-location^="library-"]').click();
+    const folder = await page.locator('[data-location][aria-pressed=true]').getAttribute('title');
+    assert.ok(folder.endsWith('/.codex/skills/browser-example'));
+    await page.keyboard.press('Control+k');
+    await page.locator('#quick-query').fill('browser-example');
+    await page.locator('#quick-option-0').waitFor();
+    assert.equal(await page.locator('#quick-option-0 small').getAttribute('title'), folder);
+    await close();
+    await codex.click();
+  });
+
+  await checked(
     'Quick switcher chooses an agent from the keyboard and copies the exact preview',
     async () => {
       await row.click();
@@ -50,7 +90,7 @@ module.exports = async function quickChecks({ page, checked, fixture, close, out
       const exact = await page.locator('#exact-command').textContent();
       await page.keyboard.press('Control+k');
       await page.locator('#quick-query').fill('context-edit');
-      await page.locator('#quick-option-0').filter({hasText:'Cursor'}).waitFor();
+      await page.locator('#quick-option-0').filter({ hasText: 'Cursor' }).waitFor();
       assert.equal(await page.locator('#quick-command').textContent(), exact);
       await page.keyboard.press('Enter');
       await waitClosed();
