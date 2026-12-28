@@ -44,5 +44,7 @@ for ($attempt=1; $attempt -le 2; $attempt++) {
     Write-Output "Attempt ${attempt}: updater content and native status rendered"
     $updater.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
 }
-$null = Wait-Control $main @('Manage skills')
+$manage = Wait-Control $main @('Manage copies')
+$manage.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+$null = Wait-Control $main @('Explore collections')
 Write-Output 'Windows updater open, close, reopen and main-window responsiveness passed.'
