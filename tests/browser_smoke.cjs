@@ -19,7 +19,19 @@ const [url,fixture,out]=process.argv.slice(2);
  async function addMenu(id){await page.locator('#add-skills-menu summary').click();await page.locator(id).click();}
  async function api(path,body){return page.evaluate(async({path,body})=>{const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Skill-Desk-Token':window.skillDeskToken},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw Error(data.error);return data;},{path,body});}
  try{
- await page.goto(url);await reveal('[data-view=manage]');await page.locator('[data-view="manage"]').click();
+ await page.goto(url);
+ await checked('An empty library offers a local example without installing it',async()=>{
+  await page.locator('.welcome').waitFor();
+  assert.ok(await page.locator('#first-import').isVisible());
+  assert.match(await page.locator('.welcome').innerText(),/Code review/);
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('#example-skill').click();
+  assert.equal(await page.locator('#dialog-body .skill-preview').innerText(),'$code-review Review the current changes.');
+  await close();
+  await page.setViewportSize({width:1440,height:1000});
+  assert.deepEqual(fs.readdirSync(fixture+'/skills'),[]);
+ });
+ await reveal('[data-view=manage]');await page.locator('[data-view="manage"]').click();
  await checked('Page identity, meaningful content and test banner',async()=>{assert.match(await page.title(),/Skill/);assert.equal(new URL(page.url()).origin,url);await page.locator('.library-heading').waitFor();assert.match(await page.locator('.instance-banner').innerText(),/TEST INSTANCE/);assert.equal(await page.locator('nextjs-portal,vite-error-overlay').count(),0);});
  await checked('Saved job outcomes display without missing-result errors or automatic replay',async()=>{
   const requests=[];const collect=request=>requests.push({url:request.url(),method:request.method()});page.on('request',collect);

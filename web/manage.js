@@ -85,8 +85,13 @@ modal.addEventListener('close', () => {
   if (modal.open) return;
   const focusId =
     dialogReturnFocus?.id ||
+    dialogReturnFocus?.closest('.desk-bar')?.querySelector('summary')?.id ||
     dialogReturnFocus?.closest('.library-row')?.querySelector('.library-name')?.id;
   if (view === 'manage') refreshView(renderManage);
+  else if (lastManage !== JSON.stringify(manageData)) {
+    lastManage = JSON.stringify(manageData);
+    refreshView(render);
+  }
   let target = dialogReturnFocus?.isConnected
     ? dialogReturnFocus
     : focusId
@@ -170,15 +175,16 @@ async function loadManage(background = false) {
     const signature = JSON.stringify(next);
     manageData = next;
     window.SkillInsights?.observe(next.installed);
-    if (signature !== lastManage && typeof installedWorkspace === 'function') searchKey = '';
-    if (!modal.open && signature !== lastManage) {
+    const changed = signature !== lastManage;
+    if (changed && typeof installedWorkspace === 'function') searchKey = '';
+    if (!modal.open && changed) {
+      lastManage = signature;
       if (view !== 'manage' || manageTab === 'installed') refreshView(renderManage);
       else if (!background) renderManage();
     }
-    if (!modal.open) lastManage = signature;
     if (!background) renderProviderControls();
   } catch (e) {
-    if (view === 'manage') toast(e.message);
+    toast('Could not refresh installed copies. ' + e.message);
   }
 }
 function createForm() {
@@ -736,7 +742,6 @@ document.addEventListener('click', async (e) => {
     b.disabled = false;
   }
 });
-loadManage();
 
 window.addEventListener('skilldesk-change', () => {
   loadManage(true);

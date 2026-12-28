@@ -74,7 +74,7 @@ async function maintenanceHome() {
 function maintSearchForm(query = {}) {
   maintFrame(
     'Search and organize',
-    `<label for="maint-query">Search instructions and notes</label><input id="maint-query" type="search" value="${esc(query.text || '')}"><div class="maint-grid"><label>Agent<select id="maint-agent"><option value="">All agents</option>${agentOptions(query.agent || '')}</select></label><label>Project<select id="maint-project"><option value="">All projects</option>${projectData.map((p) => `<option value="${p.id}" ${query.project === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label><label>Origin<select id="maint-origin"><option value="">All origins</option>${['Existing', 'Repo Installed', 'User Created', 'Harness Copy', 'Package Imported', 'Markdown Imported'].map((v) => `<option ${v === query.origin ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label>Tag<input id="maint-tag" value="${esc(query.tag || '')}"></label><label>Collection<input id="maint-collection" value="${esc(query.collection || '')}"></label><label>Modified after<input id="maint-modified" type="date" value="${query.modifiedAfter ? new Date(query.modifiedAfter * 1000).toISOString().slice(0, 10) : ''}"></label></div><label class="checkbox-label"><input type="checkbox" id="maint-favorites" ${query.favorite ? 'checked' : ''}>Favorites only</label><div class="manage-actions"><button class="button primary" id="maint-search">Search</button><button class="button" id="maint-save-search">Save search</button></div><label>Saved search<select id="maint-saved-search"><option value="">Choose a saved search</option>${Object.keys(
+    `<label for="maint-query">Search instructions and notes</label><input id="maint-query" type="search" value="${esc(query.text || '')}"><div class="maint-grid"><label>Agent<select id="maint-agent"><option value="">All agents</option>${agentOptions(query.agent || '')}</select></label><label>Project<select id="maint-project"><option value="">All projects</option>${projectData.map((p) => `<option value="${p.id}" ${query.project === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label><label>Origin<select id="maint-origin"><option value="">All origins</option>${['Existing', 'Repo Installed', 'User Created', 'Harness Copy', 'Package Imported', 'Markdown Imported'].map((v) => `<option ${v === query.origin ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label>Tag<input id="maint-tag" value="${esc(query.tag || '')}"></label><label>Collection<input id="maint-collection" value="${esc(query.collection || '')}"></label><label>Modified after<input id="maint-modified" type="date" value="${query.modifiedAfter ? new Date(query.modifiedAfter * 1000).toISOString().slice(0, 10) : ''}"></label></div><label class="checkbox-label"><input type="checkbox" id="maint-favorites" ${query.favorite ? 'checked' : ''}>Saveds only</label><div class="manage-actions"><button class="button primary" id="maint-search">Search</button><button class="button" id="maint-save-search">Save search</button></div><label>Saved search<select id="maint-saved-search"><option value="">Choose a saved search</option>${Object.keys(
       maintData.organization.searches,
     )
       .map((s) => `<option>${esc(s)}</option>`)
@@ -328,7 +328,7 @@ document.addEventListener('click', async (e) => {
         value = maintData.organization.skills[entry.folder] || {};
       maintFrame(
         'Notes and tags',
-        `<p>${esc(entry.name)}</p><label>Notes<textarea id="maint-notes" maxlength="10000" rows="6">${esc(value.notes || '')}</textarea></label><label>Tags, comma separated<input id="maint-tags" value="${esc((value.tags || []).join(', '))}"></label><label>Collections, comma separated<input id="maint-collections" value="${esc((value.collections || []).join(', '))}"></label><label class="checkbox-label"><input type="checkbox" id="maint-favorite" ${entry.favorite ? 'checked' : ''}>Favorite</label><button class="button primary" id="maint-save-notes">Save locally</button>`,
+        `<p>${esc(entry.name)}</p><label>Notes<textarea id="maint-notes" maxlength="10000" rows="6">${esc(value.notes || '')}</textarea></label><label>Tags, comma separated<input id="maint-tags" value="${esc((value.tags || []).join(', '))}"></label><label>Collections, comma separated<input id="maint-collections" value="${esc((value.collections || []).join(', '))}"></label><label class="checkbox-label"><input type="checkbox" id="maint-favorite" ${entry.favorite ? 'checked' : ''}>Saved</label><button class="button primary" id="maint-save-notes">Save locally</button>`,
       );
       $('#maint-save-notes').onclick = async () => {
         try {
@@ -444,7 +444,7 @@ document.addEventListener('click', async (e) => {
         if (action === 'export' && r.data) maintDownload(r);
         if (action === 'favorite') saved = (await api('/api/preferences')).saved;
         maintFrame(
-          action === 'export' ? 'Export results' : 'Favorite results',
+          action === 'export' ? 'Export results' : 'Saved skills',
           `<pre class="skill-preview">${esc(JSON.stringify(r.results, null, 2))}</pre>`,
         );
       }

@@ -182,6 +182,7 @@ document.addEventListener('keydown', (e) => {
     !document.activeElement.isContentEditable
   ) {
     e.preventDefault();
+    if (document.body.classList.contains('show-nav')) showNav(false);
     document.body.classList.remove('reading');
     $('#search').focus();
   }

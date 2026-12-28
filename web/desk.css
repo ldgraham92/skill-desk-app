@@ -1180,3 +1180,45 @@ main.split .detail.blank {
     min-height: 33px;
   }
 }
+
+#nav-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  background: #0008;
+}
+.show-nav .shell > .sidebar {
+  box-shadow: none;
+}
+.welcome .desk-hero {
+  border-bottom: 1px solid var(--line);
+}
+.welcome .skill-art {
+  color: var(--accent);
+}
+.offline-note {
+  padding: 54px 8px;
+}
+#skill-actions + .action-popover {
+  max-height: calc(100dvh - 180px);
+  overflow: auto;
+}
+@media (min-width: 741px) {
+  #example-skill {
+    display: none;
+  }
+}
+@media (max-width: 940px) {
+  .show-nav .shell > .sidebar {
+    width: min(88vw, 295px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
