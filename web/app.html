@@ -1523,6 +1523,7 @@ body[data-ui='demo'] select {
     <link rel="stylesheet" href="/gallery.css" />
     <link rel="stylesheet" href="/desk.css" />
     <link rel="stylesheet" href="/comparison.css" />
+    <link rel="stylesheet" href="/quick.css" />
   </head>
   <body data-ui="app">
     <a class="skip" href="#content">Skip to content</a>
@@ -1544,6 +1545,7 @@ body[data-ui='demo'] select {
         <div id="desk-collections"></div>
         <nav class="nav secondary" aria-label="Library tools">
           <button data-view="manage" data-manage-tab="installed" data-symbol="batch">Manage copies</button>
+          <button id="quick-switch" data-symbol="star" aria-keyshortcuts="Control+k Meta+k">Quick switcher <kbd>Ctrl K</kbd></button>
           <button id="saved-drafts" data-symbol="edit">Drafts</button>
           <button id="installation-history" data-symbol="clock">History</button>
           <details id="reports"><summary data-symbol="report">Reports</summary>
@@ -1573,6 +1575,7 @@ body[data-ui='demo'] select {
             <details class="action-menu" id="add-skills-menu">
               <summary class="button">＋ Add skill</summary>
               <div class="action-popover">
+                <button id="drop-import">Drop or paste to import…</button>
                 <button id="create-skill">Create with an agent</button>
                 <button id="import-skill">Import GitHub or Markdown</button>
                 <button id="import-package">Import a package</button>
@@ -1625,6 +1628,7 @@ body[data-ui='demo'] select {
     <script src="/maintenance.js"></script>
     <script src="/exit.js"></script>
     <script src="/desk.js"></script>
+    <script src="/quick.js"></script>
     <script src="/sync.js"></script>
   </body>
 </html>

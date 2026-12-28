@@ -7,6 +7,7 @@ mod restart;
 mod updates;
 mod update_schedule;
 struct Service(Mutex<Option<CommandChild>>);
+struct QuickMenu(MenuItem<tauri::Wry>);
 fn stop(app: &tauri::AppHandle) {
     if let Some(mut child) = app.state::<Service>().0.lock().unwrap().take() {
         let _ = child.write(b"q");
@@ -94,7 +95,14 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updates::Updates::default())
         .invoke_handler(tauri::generate_handler![updates::update_status,updates::update_check,updates::update_install])
-        .on_page_load(|window, _| {
+        .on_page_load(|window, page| {
+            if window.label() == "main" {
+                if let Some(quick) = window.try_state::<QuickMenu>() {
+                    let ready = page.url().host_str() == Some("127.0.0.1")
+                        && matches!(page.event(), tauri::webview::PageLoadEvent::Finished);
+                    let _ = quick.0.set_enabled(ready);
+                }
+            }
             if window.label()=="main" { updates::sync_button(window.app_handle()); }
             // Explicit debug-only test entrypoint. No remote page can choose a script.
             #[cfg(debug_assertions)]
@@ -113,7 +121,9 @@ fn main() {
         .setup(|app| {
             let navigation_app=app.handle().clone();
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("Skill-Desk").inner_size(1180.0, 800.0).min_inner_size(760.0, 560.0)
+                .title("Skill-Desk").inner_size(1180.0, 800.0).min_inner_size(390.0, 560.0)
+                // Let the page receive dropped files through HTML5, including on WebView2.
+                .disable_drag_drop_handler()
                 .icon(app.default_window_icon().unwrap().clone())?
                 .on_navigation(move |url| {
                     if url.scheme() != "skilldesk" { return true; }
@@ -129,13 +139,27 @@ fn main() {
                     false
                 }).build()?;
             let open = MenuItem::with_id(app, "open", "Open Skill-Desk", true, None::<&str>)?;
+            let quick = MenuItem::with_id(app, "quick", "Quick switcher…", false, None::<&str>)?;
+            app.manage(QuickMenu(quick.clone()));
             let hide = MenuItem::with_id(app, "hide", "Hide to tray", true, None::<&str>)?;
             let update_menu = MenuItem::with_id(app, "updates", "Check for updates", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Skill-Desk", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &hide, &update_menu, &quit])?;
+            let menu = Menu::with_items(app, &[&open, &quick, &hide, &update_menu, &quit])?;
             TrayIconBuilder::new().icon(app.default_window_icon().unwrap().clone())
                 .tooltip("Skill-Desk").menu(&menu)
-                .on_menu_event(|app, event| match event.id.as_ref() { "open" => show(app), "updates" => updates::open(app), "hide" => { if let Some(w) = app.get_webview_window("main") { let _ = w.hide(); } }, "quit" => request_quit(app), _ => {} })
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "open" => show(app),
+                    "quick" => {
+                        show(app);
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.eval("window.QuickSkills?.open()");
+                        }
+                    }
+                    "updates" => updates::open(app),
+                    "hide" => { if let Some(w) = app.get_webview_window("main") { let _ = w.hide(); } },
+                    "quit" => request_quit(app),
+                    _ => {}
+                })
                 .build(app)?;
             launch_service(app.handle(), &window)?;
             updates::automatic(app.handle().clone());

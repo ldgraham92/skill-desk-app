@@ -62,7 +62,12 @@ function reference() {
 }
 async function copy(id, agent, button) {
   const s = skills.find((row) => row.id === id);
-  const text = skillPrompt(s, agent).trim();
+  const template =
+    typeof window !== 'undefined' && window.QuickSkills
+      ? window.QuickSkills.prompt(s, agent)
+      : null;
+  if (template?.includes('{{')) return window.QuickSkills.fill(s, agent);
+  const text = template ?? skillPrompt(s, agent).trim();
   function confirmed() {
     if (!button) return toast('Prompt copied');
     const label = 'Copied for ' + harnessLabel(agent);
