@@ -111,7 +111,7 @@ function maintSelected() {
         (e) => e.dataset.installedSelect,
       );
 }
-async function maintPage(page) {
+async function maintPage(page, projectId = projectSelection) {
   maintData = await maintApi('overview');
   if (page === 'duplicates') {
     const r = await maintApi('duplicates');
@@ -200,7 +200,7 @@ async function maintPage(page) {
   if (page === 'projects') {
     maintFrame(
       'Reconnect or relocate',
-      `<p>Reconnect a repository after moving it to retain its registration and notes.</p><label>Project<select id="maint-reconnect-project">${projectData.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label><label>New repository path<input id="maint-reconnect-path"></label><button class="button" id="maint-reconnect-preview">Review reconnection</button><hr><label>New managed library directory<input id="maint-relocate-path"></label><p>Relocation preserves a directory link at the original location so agents can still find the skills. The original files are retained as a recovery copy.</p><button class="button" id="maint-relocate-preview">Review relocation</button>`,
+      `<p>Reconnect a repository after moving it to retain its registration and notes.</p><label>Project<select id="maint-reconnect-project">${projectData.map((p) => `<option value="${esc(p.id)}" ${p.id === projectId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label><label>New repository path<input id="maint-reconnect-path"></label><button class="button" id="maint-reconnect-preview">Review reconnection</button><hr><label>New managed library directory<input id="maint-relocate-path"></label><p>Relocation preserves a directory link at the original location so agents can still find the skills. The original files are retained as a recovery copy.</p><button class="button" id="maint-relocate-preview">Review relocation</button>`,
     );
   }
 }
@@ -296,7 +296,7 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   try {
     if (b.id === 'maintenance') await maintenanceHome();
-    if (b.dataset.maintPage) await maintPage(b.dataset.maintPage);
+    if (b.dataset.maintPage) await maintPage(b.dataset.maintPage, b.dataset.reconnectId);
     if (b.id === 'advanced-filters') {
       maintData = await maintApi('overview');
       maintSearchForm({ ...filters, text: query });
@@ -549,9 +549,15 @@ document.addEventListener('click', async (e) => {
           const result = await maintApi(reconnect ? 'project-reconnect' : 'relocate', { id: r.id });
           maintFrame(
             'Location updated',
-            `<pre class="skill-preview">${esc(JSON.stringify(result, null, 2))}</pre>`,
+            reconnect
+              ? '<p>Repository reconnected. Your project notes are still available.</p>'
+              : `<pre class="skill-preview">${esc(JSON.stringify(result, null, 2))}</pre>`,
           );
           await loadProjects();
+          if (reconnect) {
+            await Promise.all([syncCatalog(), loadManage()]);
+            refreshView(render);
+          }
         } catch (error) {
           errorMessage(error.message);
         }
