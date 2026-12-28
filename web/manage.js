@@ -203,7 +203,7 @@ function createForm() {
   if (window.skillDeskMode === 'preview') {
     showDialog(
       dialogHeader('Create a skill') +
-        '<p>The preview keeps your agents disconnected. You can still import Markdown into the sample library or edit an example.</p><button id="import-skill" class="button primary">Import a skill</button>',
+        '<p>The preview keeps your agents disconnected. You can still import Markdown into the sample library or edit an example.</p><button id="preview-import" class="button primary">Import a skill</button>',
     );
     return;
   }
@@ -613,7 +613,7 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   try {
-    if (b.id === 'create-skill' || b.id === 'import-skill') {
+    if (['create-skill', 'import-skill', 'preview-import'].includes(b.id)) {
       if (typeof multiCopy !== 'undefined' && multiCopy) {
         paintMultiCopy();
         return;

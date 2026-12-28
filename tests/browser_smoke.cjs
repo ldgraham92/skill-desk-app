@@ -19,6 +19,9 @@ const [url,fixture,out]=process.argv.slice(2);
  async function addMenu(id){await page.locator('#add-skills-menu summary').click();await page.locator(id).click();}
  async function api(path,body){return page.evaluate(async({path,body})=>{const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Skill-Desk-Token':window.skillDeskToken},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw Error(data.error);return data;},{path,body});}
  try{
+ await checked('Desktop preview isolates samples and keeps Markdown import available without agents',async()=>{
+  await require('./preview_browser.cjs')(browser,fixture,process.argv[5]);
+ });
  await page.goto(url);
  await checked('An empty library offers a local example without installing it',async()=>{
   await page.locator('.welcome').waitFor();
