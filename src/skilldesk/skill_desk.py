@@ -316,7 +316,8 @@ class Catalog:
 def live_html(token="", saved=None, theme="dark", nonce=None):
     """Inject request-scoped configuration; app scripts remain ordinary source files."""
     page = (PROJECT / 'web/app.html').read_text(encoding='utf-8')
-    mode = ('test' if os.environ.get('SKILL_DESK_TEST_MODE') == '1' else
+    mode = ('preview' if os.environ.get('SKILL_DESK_PREVIEW') == '1' else
+            'test' if os.environ.get('SKILL_DESK_TEST_MODE') == '1' else
             'development' if os.environ.get('SKILL_DESK_DEV_MODE') == '1' or
             not getattr(sys, 'frozen', False) else 'local')
     values = dict(skillDeskSaved=saved or [],
@@ -887,6 +888,11 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
                     self.json_reply(413, {'error': 'Request exceeds the size limit.'}); return
                 payload = json.loads(self.rfile.read(length))
                 if not isinstance(payload, dict): raise ValueError('Expected an object.')
+                if os.environ.get('SKILL_DESK_PREVIEW') == '1' and (
+                        action == 'project-add' or
+                        action == 'workbench' and payload.get('op') in {
+                            'relocate-preview', 'project-reconnect-preview', 'backup-preview'}):
+                    raise ValueError('Use the regular app to connect real projects, relocate a library or restore a backup.')
                 with nullcontext() if route and route.independent else manager.requests:
                     if action == 'update-prepare':
                         self.json_reply(200, UPDATE_GATE.prepare(manager)); return

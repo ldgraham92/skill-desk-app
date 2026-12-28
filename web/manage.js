@@ -4,9 +4,11 @@ if (window.skillDeskMode && window.skillDeskMode !== 'local') {
   modeBanner.className = 'instance-banner';
   modeBanner.setAttribute('role', 'note');
   modeBanner.textContent =
-    window.skillDeskMode === 'test'
-      ? 'TEST INSTANCE · Synthetic data · Temporary libraries'
-      : 'LOCAL DEVELOPMENT BUILD';
+    window.skillDeskMode === 'preview'
+      ? 'PREVIEW · Sample library · Local agents disabled'
+      : window.skillDeskMode === 'test'
+        ? 'TEST INSTANCE · Synthetic data · Temporary libraries'
+        : 'LOCAL DEVELOPMENT BUILD';
   document.querySelector('.topbar').before(modeBanner);
 }
 let providerData = null,

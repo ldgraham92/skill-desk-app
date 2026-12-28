@@ -32,3 +32,5 @@ src-tauri/gen/
 /INSTALL-ON-MAC.md
 /docs/*HANDOFF*.md
 *.egg-info/
+
+/preview-assets/

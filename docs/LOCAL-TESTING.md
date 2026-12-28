@@ -10,6 +10,23 @@ npm run check
 
 The unit suite uses disposable libraries and fake provider responses. It checks history parsing, cancellation, replacement rollback, package integrity, nearby transfer recovery, project paths, and diagnostic privacy. It makes no inference requests.
 
+## Portable desktop preview
+
+Include `[preview]` in a draft pull request title when opening it or pushing a new commit.
+After the regular installer checks, Desktop installers builds separate unsigned
+`preview-windows`, `preview-macos` and `preview-linux` artifacts. Extract both the
+Actions download and the ZIP inside. Open Skill-Desk Preview on macOS or launch
+`Skill-Desk-Preview` beside `skilldesk-service` on Windows or Linux. Linux needs
+WebKitGTK 4.1 and an AppIndicator library. Platform policies may block unsigned apps.
+
+The preview uses a separate application ID and keeps sample skills and settings
+under `~/.skill-desk-preview`. The first launch creates 11 skills including two
+different copies of code-review. Changes persist across launches. The preview
+disables agent CLIs and app updates and blocks connecting projects, relocating
+libraries and restoring backups. User-requested network operations such as
+GitHub imports remain available. Use only sample data for testing.
+The ordinary `installer-*` artifacts use the normal application ID and data.
+
 ## Browser checks
 
 Install the locked Playwright dependency and its Chromium browser to match Linux CI.
