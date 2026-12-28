@@ -3,14 +3,14 @@ const walkthroughSteps = [
   {
     image: 'library',
     title: 'A home for your skills',
-    text: 'Choose a skill to see its prompt and installed copies. Use Files for supporting documents, or Manage copies to select several folders at once.',
+    text: 'Select a skill, choose an agent and copy its prompt. Open Files to read instructions. Select the illustration to change it or use your own artwork.',
     alt: 'Library with search, illustrated skill list, agent picker and copy details.',
   },
   {
     image: 'projects',
     title: 'Keep each project’s skills together',
     text: 'Add an existing local repository, then choose it above Library. Select the destination agent for that project. Personal libraries remain available in the same dropdown.',
-    alt: 'Project destination selector showing an onboarded repository and the agent selection.',
+    alt: 'Garden tools workspace with its project menu and a local Code review example.',
   },
   {
     image: 'discover',
@@ -27,7 +27,7 @@ const walkthroughSteps = [
   {
     image: 'first-step',
     title: 'Put a skill to work',
-    text: 'After installing, copy a first-step prompt into a new session with the destination agent. Adapt it to your task. You can also print a cheatsheet from Quick reference and look for Update Ready in the sidebar.',
+    text: 'After installing, copy a first-step prompt into a new session with the destination agent. Adapt it to your task. Press Ctrl+K or ⌘K to find it again and copy its prompt.',
     alt: 'Post-installation dialog with a starter prompt and Copy first step button.',
   },
 ];

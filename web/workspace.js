@@ -30,10 +30,17 @@ async function loadProjects() {
 
 function displaySkillName(name) {
   return (
-    { tdd: 'Test-driven development', 'ai-hero': 'AI Hero', pstack: 'PStack' }[name] ||
+    {
+      __proto__: null,
+      api: 'API',
+      tdd: 'Test-driven development',
+      'ai-hero': 'AI Hero',
+      pstack: 'PStack',
+    }[name] ||
     String(name)
       .replace(/[-_]/g, ' ')
       .replace(/^./, (s) => s.toUpperCase())
+      .replace(/\b(api|css|sql|html|ui|ux|cli|pdf)\b/gi, (s) => s.toUpperCase())
   );
 }
 function shortDescription(text) {
@@ -673,7 +680,6 @@ function showFirstSteps(draft, names) {
       }),
   );
 }
-loadProjects().catch((e) => toast(e.message));
 
 function estimateContext(agent) {
   const counts = new Map(),

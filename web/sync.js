@@ -124,6 +124,10 @@ async function syncCatalog() {
       'Server disconnected. Showing last loaded skills.';
   }
 }
+// Boot only once the dialog handlers, renderer and focus restoration are ready.
+render();
+loadProjects().catch((e) => toast(e.message));
+loadManage();
 syncCatalog();
 const catalogEvents = new EventSource('/api/events');
 catalogEvents.onmessage = () => {
@@ -146,7 +150,12 @@ window.rememberLibrary = () => {
       projectSelection,
       projectAgent,
       y: scrollY,
-      top: $('.skill-list')?.scrollTop,
+      top: $('.skill-list')?.scrollTop || scrollList,
+      agent: useAgent,
+      reading: document.body.classList.contains('reading'),
+      harnessFilter,
+      librarySource,
+      filters,
     }),
   );
 };
@@ -157,10 +166,17 @@ async function recoverLibrary() {
   const place = JSON.parse(value);
   await Promise.all([syncCatalog(), loadManage(), loadProjects()]);
   ({ view, selected, category, query, manageTab, projectSelection, projectAgent } = place);
+  harnessFilter = place.harnessFilter || 'all';
+  librarySource = place.librarySource || 'all';
+  filters = place.filters || {};
+  lastSelected = selected;
+  useAgent = place.agent || '';
+  document.body.classList.toggle('reading', Boolean(place.reading));
   $('#search').value = query;
   if (view === 'manage') await selectManageTab(manageTab);
   else render();
-  if ($('.skill-list')) $('.skill-list').scrollTop = place.top || 0;
+  scrollList = place.top || 0;
+  if ($('.skill-list')) $('.skill-list').scrollTop = scrollList;
   scrollTo(0, place.y);
   toast('Local service restarted. Interrupted requests were not repeated.');
 }

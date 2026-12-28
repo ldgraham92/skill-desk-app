@@ -23,6 +23,8 @@
   assert(q('#maint-results').textContent.includes('Native review'),'Native full instruction search');
   await click('.row-menu summary');await click('[data-maint-notes]');await wait(()=>q('#maint-notes'),'notes editor');fill('#maint-notes','Synthetic native notes');fill('#maint-tags','native');await click('#maint-save-notes');await wait(()=>q('[data-filter="tag"]').textContent.includes('native'),'saved notes');
   assert(document.documentElement.scrollWidth<=innerWidth+1,'No horizontal overflow');
+  await click('[data-view="all"]');fill('#search','');await click('.skill-row');await wait(()=>q('#change-art .skill-art'),'library artwork');
+  assert(q('#use-agent')&&q('#change-art svg'),'Native skill artwork and agent picker');
   assert(errors.length===0,'No native JavaScript errors');
  }catch(error){errors.push(String(error));}
  await wait(()=>window.skillDeskToken,'report token');
