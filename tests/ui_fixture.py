@@ -49,7 +49,7 @@ records['fixture-validation']=dict(action='recommend',status='failed',finished_a
 (state/'job-records.json').write_text(json.dumps(records))
 # A narrow environment and patched home isolate every library and history root.
 # The fake executable is the only CLI this process can select.
-env={'PATH':os.path.dirname(sys.executable)+os.pathsep+'/usr/bin:/bin','SKILL_DESK_HOME':str(state),'SKILL_DESK_TEST_MODE':'1'}
+env={'PATH':os.path.dirname(sys.executable)+os.pathsep+'/usr/bin:/bin','SKILL_DESK_HOME':str(state),'SKILL_DESK_TEST_MODE':'1','SKILL_DESK_LOOPBACK_ONLY':'1'}
 sys.path.insert(0,str(ROOT/'src'))
 with patch.dict(os.environ,env,clear=True),patch('pathlib.Path.home',return_value=BASE):
     from skilldesk import providers

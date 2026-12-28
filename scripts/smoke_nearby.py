@@ -22,7 +22,11 @@ class Instance:
             (folder/'SKILL.md').write_text('---\nname: nearby-smoke\ndescription: Synthetic nearby smoke check\n---\nRead [notes](notes.md).\n',encoding='utf-8')
             (folder/'notes.md').write_text('Sample café notes.',encoding='utf-8')
         binary=ROOT/'dist'/('skilldesk-service.exe' if os.name=='nt' else 'skilldesk-service')
-        self.process=subprocess.Popen([str(binary),'--desktop','--port','0','--no-author','--root',str(self.root)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',env=dict(os.environ,SKILL_DESK_HOME=str(base/'state')))
+        self.launch([str(binary),'--desktop','--port','0','--no-author','--root',str(self.root)],
+                    dict(os.environ,SKILL_DESK_HOME=str(base/'state')))
+
+    def launch(self, command, env):
+        self.process=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',env=env)
         lines=queue.Queue()
         def output():
             for line in self.process.stdout:lines.put(line)

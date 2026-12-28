@@ -22,6 +22,9 @@ const [url,fixture,out]=process.argv.slice(2);
  await checked('Desktop preview isolates samples and keeps Markdown import available without agents',async()=>{
   await require('./preview_browser.cjs')(browser,fixture,process.argv[5]);
  });
+ await checked('The personal preview uses isolated working copies of local skills',async()=>{
+  await require('./personal_browser.cjs')(browser,fixture,process.argv[5]);
+ });
  await page.goto(url);
  await checked('An empty library offers a local example without installing it',async()=>{
   await page.locator('.welcome').waitFor();
@@ -672,6 +675,8 @@ const [url,fixture,out]=process.argv.slice(2);
  });
  await require('./quick_browser.cjs')({page,checked,fixture,close,out});
  await require('./insights_browser.cjs')({page,checked,fixture,close,out});
+ await page.setViewportSize({width:1320,height:845});
+ await require('./sharing_browser.cjs')({page,checked,fixture,close,out});
  await checked('Unavailable projects reopen the right repository through a reviewed preview',async()=>{
   const oldPath=fixture+'/before-move',newPath=fixture+'/after-move';
   fs.mkdirSync(oldPath+'/.git',{recursive:true});

@@ -2039,3 +2039,140 @@
     gap: 14px 20px;
   }
 }
+
+/* Local sharing and portable packages. */
+.share-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 14px;
+  margin: 22px 0;
+}
+.share-choices button {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  align-content: start;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 22px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  text-align: left;
+  color: var(--ink);
+}
+.share-choices button:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+.share-choices .desk-icon {
+  grid-row: span 2;
+  align-self: start;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+  color: var(--accent);
+  border-radius: 10px;
+  background: var(--wash);
+}
+.share-choices strong {
+  font-size: 17px;
+}
+.share-choices span,
+#package-count {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.share-files {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.share-files h3 {
+  font-size: 16px;
+  margin: 0;
+}
+.share-files p {
+  margin: 4px 0 14px;
+}
+.share-select {
+  margin-top: 14px;
+  gap: 6px 16px;
+  align-items: center;
+}
+#package-count {
+  margin-left: auto;
+}
+.share-list,
+.share-manifest {
+  max-height: min(42vh, 358px);
+  border-block: 1px solid var(--line);
+  overscroll-behavior: contain;
+}
+.share-list label.checkbox-label {
+  gap: 14px;
+  padding: 11px 6px;
+  margin: 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.share-list .checkbox-label:hover {
+  background: var(--hover);
+}
+.share-list .checkbox-label input {
+  flex: none;
+  margin: 0 0 0 2px;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+.share-list small {
+  display: block;
+}
+.share-footer {
+  justify-content: flex-end;
+  align-items: center;
+}
+.share-footer button:first-child {
+  margin-right: auto;
+}
+.nearby-manual,
+#nearby-receiver-address {
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+}
+.nearby-manual summary {
+  font-weight: 600;
+  color: var(--accent);
+}
+.skill-dialog #nearby-pin {
+  width: 10em;
+  letter-spacing: 0.2em;
+  margin-right: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.nearby-codes code,
+.nearby-codes strong,
+#nearby-receiver-address code,
+#nearby-peer-code {
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.nearby-codes > div {
+  min-width: 0;
+}
+#nearby-preview {
+  margin-top: 16px;
+}
+@media (max-width: 540px) {
+  .share-choices button {
+    padding: 15px 12px;
+  }
+  .share-footer .button {
+    width: 100%;
+  }
+  .share-list label.checkbox-label {
+    padding-inline: 2px;
+  }
+}
