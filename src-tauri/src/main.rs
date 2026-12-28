@@ -6,8 +6,12 @@ use tauri_plugin_shell::{ShellExt, process::{CommandChild, CommandEvent}};
 mod restart;
 mod updates;
 mod update_schedule;
+fn is_personal_preview(app: &tauri::AppHandle) -> bool {
+    app.config().identifier == "ca.lgraham.skilldesk.personalpreview"
+}
+
 fn is_preview(app: &tauri::AppHandle) -> bool {
-    app.config().identifier == "ca.lgraham.skilldesk.preview"
+    is_personal_preview(app) || app.config().identifier == "ca.lgraham.skilldesk.preview"
 }
 
 struct Service(Mutex<Option<CommandChild>>);
@@ -58,7 +62,13 @@ fn launch_service(app: &tauri::AppHandle, window: &tauri::WebviewWindow) -> Resu
         connection.1.clear();
         connection.0.strip_prefix("http://127.0.0.1:").unwrap_or("0").to_string()
     };
-    let helper = if is_preview(app) { "skilldesk-preview-service" } else { "skilldesk-service" };
+    let helper = if is_personal_preview(app) {
+        "skilldesk-personal-service"
+    } else if is_preview(app) {
+        "skilldesk-preview-service"
+    } else {
+        "skilldesk-service"
+    };
     let (mut rx, child) = app.shell().sidecar(helper)?
         .env("SKILL_DESK_DEV_MODE", if cfg!(debug_assertions) { "1" } else { "0" })
         .args(["--desktop", "--port", &port, "--parent-pid", &std::process::id().to_string()]).spawn()?;
@@ -125,7 +135,13 @@ fn main() {
         .manage(Service(Mutex::new(None)))
         .setup(|app| {
             let preview = is_preview(app.handle());
-            let title = if preview { "Skill-Desk Preview" } else { "Skill-Desk" };
+            let title = if is_personal_preview(app.handle()) {
+                "Skill-Desk Personal Preview"
+            } else if preview {
+                "Skill-Desk Preview"
+            } else {
+                "Skill-Desk"
+            };
             let navigation_app=app.handle().clone();
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title(title).inner_size(1180.0, 800.0).min_inner_size(390.0, 560.0)
