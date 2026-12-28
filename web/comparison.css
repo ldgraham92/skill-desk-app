@@ -1,0 +1,79 @@
+.copy-comparison {
+  overflow-wrap: anywhere;
+}
+.copy-comparison > p,
+.comparison-file p {
+  color: var(--muted);
+  font-size: 14px;
+}
+.copy-comparison strong {
+  color: var(--ink);
+}
+.comparison-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px 0;
+  margin: 14px 0;
+  border-block: 1px solid var(--line);
+}
+.comparison-side strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.comparison-side strong span {
+  font:
+    600 20px/1 ui-monospace,
+    monospace;
+}
+.comparison-side code {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin-top: 6px;
+}
+.comparison-file {
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.comparison-file summary {
+  padding: 13px 0;
+  font-size: 14px;
+}
+.comparison-file summary span {
+  color: var(--muted);
+  margin-left: 5px;
+  float: right;
+  font-weight: 500;
+}
+.comparison-file .comparison-lines {
+  margin: 0 0 15px;
+  padding: 14px;
+  max-height: 42vh;
+  color: var(--ink);
+  font:
+    14px/1.65 ui-monospace,
+    monospace;
+  tab-size: 4;
+}
+.copy-comparison .diff-plus {
+  color: var(--success);
+}
+.copy-comparison .diff-minus {
+  color: var(--danger);
+}
+.comparison-lines span {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.comparison-lines .diff-range {
+  color: var(--muted);
+  background: none;
+}
+@media (max-width: 580px) {
+  .comparison-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
