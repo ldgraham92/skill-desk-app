@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 
 ROOT=Path(__file__).resolve().parent.parent
@@ -45,7 +46,15 @@ class Instance:
 
     def post(self, action, data=None):
         request=urllib.request.Request(self.url+'/api/'+action,data=json.dumps(data or {}).encode(),headers={'Content-Type':'application/json','Origin':self.url,'X-Skill-Desk-Token':self.token})
-        with urllib.request.urlopen(request,timeout=15) as response:return json.load(response)
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as error:
+            if action != 'nearby-start':
+                raise
+            # This synthetic setup call has only a mode, no PIN or package.
+            detail = error.read(2048).decode('utf-8', errors='replace')
+            raise AssertionError(f'Packaged Nearby startup failed ({error.code}): {detail}') from error
 
     def phase(self, expected):
         deadline=time.monotonic()+15

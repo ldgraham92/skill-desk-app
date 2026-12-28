@@ -57,6 +57,9 @@ def main():
     triple = subprocess.check_output(['rustc', '--print', 'host-tuple'], text=True).strip()
     helper = ROOT/'src-tauri/binaries'/(sidecar+'-'+triple+ext)
     check_helper(helper, mode)
+    if mode == 'personal':
+        # Find frozen-library incompatibilities before compiling the desktop.
+        subprocess.run([sys.executable, 'scripts/smoke_personal.py'], cwd=ROOT, check=True)
     cli = ROOT/'node_modules/@tauri-apps/cli/tauri.js'
     flags = ['--bundles', 'app'] if system == 'darwin' else ['--no-bundle']
     subprocess.run(['node', str(cli), 'build', '--ci', '--config', str(config), *flags], cwd=ROOT, check=True)
