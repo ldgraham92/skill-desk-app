@@ -45,7 +45,7 @@ WEB_ASSETS = {
     **{'/'+name: (name, 'text/css' if name.endswith('.css') else 'text/javascript')
        for name in ('library.js', 'sync.js', 'exit.js', 'manage.js', 'manage.css', 'workspace.js', 'onboarding.js',
                     'experience.js', 'workbench.js', 'maintenance.js', 'desk-store.js',
-                    'artwork.js', 'artwork.css', 'gallery.js', 'gallery.css')},
+                    'artwork.js', 'artwork.css', 'gallery.js', 'gallery.css', 'desk.js', 'desk.css', 'comparison.css')},
 }
 
 
@@ -202,6 +202,7 @@ class Catalog:
         self.revision = 0
         self.rows, self.files, self.errors = [], {}, []
         self.status = 'Starting'
+        self.scanned_at = None
         self.missing = set()
         self.failures = {}
         try:
@@ -212,7 +213,7 @@ class Catalog:
 
     def snapshot(self):
         with self.lock:
-            return dict(skills=self.rows, status=self.status, errors=self.errors, libraries=[dict(path=str(p), exists=p.is_dir()) for p in self.roots])
+            return dict(skills=self.rows, status=self.status, scannedAt=self.scanned_at, errors=self.errors, libraries=[dict(path=str(p), exists=p.is_dir()) for p in self.roots])
 
     def notify(self):
         with self.updated:
@@ -281,6 +282,7 @@ class Catalog:
                 self.rows, self.files, self.errors = rows, files, errors
                 self.missing = {key for _,key in pending}
                 self.status = f'{len(skills)} skills'
+                self.scanned_at = time.time()
         self.notify()
         if not generate: return
         for s, key in pending[:limit]:
@@ -347,9 +349,10 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
         return result
 
     def post_workbench(action, payload):
-        if manager.busy and payload.get('op') not in {'overview','search'}:raise ValueError('Wait for the running job before changing the library.')
+        read_only = payload.get('op') in {'overview', 'search', 'installed-files'}
+        if manager.busy and not read_only:raise ValueError('Wait for the running job before changing the library.')
         result=workbench.handle(payload)
-        if payload.get('op') not in {'overview','search'}: changed.set()
+        if not read_only: changed.set()
         return result
 
     def post_provider_models(action, payload):
@@ -884,7 +887,7 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
                     if handler is None:
                         self.json_reply(404, {'error': 'Unknown action'}); return
                     result = handler(action, payload)
-                if action != 'desk-preference' and not action.startswith('exit-') and (action != 'workbench' or payload.get('op') not in {'overview','search'}):
+                if action != 'desk-preference' and not action.startswith('exit-') and (action != 'workbench' or payload.get('op') not in {'overview','search','installed-files'}):
                     catalog.notify()
                 self.json_reply(200, result)
             except Exception as e:

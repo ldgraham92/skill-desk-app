@@ -121,36 +121,143 @@ function paintMultiCopy() {
       `<p>The complete source folder will be copied. Existing destinations are skipped.</p>${multiCopy.previews.map((p, i) => `<article class="readiness-entry"><h3>${esc(harnessLabel(p.target))}</h3><p class="source-path">${esc(p.destination)}</p><p>${esc(p.candidates[0].name)} · ${p.candidates[0].files.length} files</p><pre class="skill-preview">${esc(p.candidates[0].content)}</pre>${(p.candidates[0].compatibility?.issues || []).map((x) => `<p class="manage-note">${esc(x.message)}</p>`).join('')}${p.done ? '<p>Installed</p>' : p.candidates[0].conflict ? `<p class="form-error">${esc(p.candidates[0].conflict)}</p>` : `<label class="checkbox-label"><input type="checkbox" data-copy-selection="${i}" ${p.selected !== false ? 'checked' : ''}>Install this copy</label>`}${p.error ? `<p class="form-error">${esc(p.error)}</p>` : ''}</article>`).join('')}<button class="button primary" id="install-multi-copy" ${multiCopy.previews.some((p) => !p.done && !p.candidates[0].conflict && p.selected !== false) ? '' : 'disabled'}>Install selected copies</button><button class="button" id="discard-multi-copy">Close and discard previews</button><p id="form-message" role="alert"></p>`,
   );
 }
+function comparisonSide(row, sign) {
+  return `<div class="comparison-side">
+    <strong><span class="${sign === '+' ? 'diff-plus' : 'diff-minus'}">${sign}</span> ${esc(copyTitle(row))}</strong>
+    <code>${esc(row.location)}</code>
+  </div>`;
+}
+
+function comparisonLines(change) {
+  if (change.binary) return '<p>Binary file. No text preview is available.</p>';
+  if (!change.diff)
+    return '<p>No text lines differ. The file may be empty or use different line endings.</p>';
+  // The named +/- legend replaces the two generic unified-diff headers.
+  // Only skip the header pair, since changed text can also start with --- or +++.
+  const lines = change.diff.split('\n');
+  const start = lines[0].startsWith('--- ') && lines[1]?.startsWith('+++ ') ? 2 : 0;
+  const diff = lines
+    .slice(start)
+    .map((line) => {
+      const style = line.startsWith('+')
+        ? 'diff-plus'
+        : line.startsWith('-')
+          ? 'diff-minus'
+          : line.startsWith('@@')
+            ? 'diff-range'
+            : '';
+      return style ? `<span class="${style}">${esc(line)}</span>` : esc(line);
+    })
+    .join('\n');
+  return (
+    `<pre class="skill-preview comparison-lines" tabindex="0" aria-label="Changes in ${esc(change.file)}">${diff}</pre>` +
+    (change.truncated ? '<p>Showing the first 100,000 characters of this diff.</p>' : '')
+  );
+}
+
+function showComparison(result, data) {
+  const changes = [...data.fileChanges].sort(
+    (a, b) => Number(b.file === 'SKILL.md') - Number(a.file === 'SKILL.md'),
+  );
+  const added = new Set(data.added),
+    removed = new Set(data.removed);
+  result.innerHTML =
+    `<p role="status">${
+      data.identical
+        ? 'These copies are identical.'
+        : `<strong>${changes.length} ${changes.length === 1 ? 'file' : 'files'} changed</strong> · These copies have diverged.`
+    }</p>` +
+    changes
+      .map((change, index) => {
+        const label = added.has(change.file)
+          ? '+ Added'
+          : removed.has(change.file)
+            ? '− Removed'
+            : 'Changed';
+        return `<details class="comparison-file" ${index === 0 ? 'open' : ''}>
+        <summary><span>${label}</span><code>${esc(change.file)}</code></summary>
+      </details>`;
+      })
+      .join('');
+  // Only build line markup for files the user opens, even in a large folder.
+  result.querySelectorAll('.comparison-file').forEach((file, index) => {
+    const render = () => {
+      if (file.open && file.childElementCount === 1)
+        file.insertAdjacentHTML('beforeend', comparisonLines(changes[index]));
+    };
+    file.ontoggle = render;
+    render();
+  });
+}
+
 async function compareCopies(id) {
   const source = manageData.installed.find((s) => s.id === id);
+  if (!source) return toast('This copy is no longer in the library.');
   const rows = manageData.installed.filter(
     (s) => s.id !== id && s.name.toLowerCase() === source.name.toLowerCase(),
   );
+  const preferred = modal.open && $('#difference-peer')?.value;
+  const picker =
+    rows.length > 1
+      ? `<label for="compare-copy">Compare with</label>
+    <select id="compare-copy">${rows
+      .map(
+        (r) =>
+          `<option value="${esc(r.id)}" ${r.id === preferred ? 'selected' : ''}>${esc(copyTitle(r))} · ${esc(r.location)}</option>`,
+      )
+      .join('')}</select>`
+      : '';
   showDialog(
     dialogHeader('Compare installed copies') +
-      `<p class="source-path">${esc(source.location)}</p>${rows.length ? `<label for="compare-copy">Compare with</label><select id="compare-copy">${rows.map((r) => `<option value="${esc(r.id)}">${esc(r.location)}</option>`).join('')}</select><button class="button" id="run-copy-comparison">Compare contents</button>` : '<p>No separate copies with this name were found.</p>'}<div id="copy-comparison-result"></div><p id="form-message" role="alert"></p>`,
+      `<section class="copy-comparison">
+        <p><strong>${esc(displaySkillName(source.name))}</strong> · Read only</p>
+        ${picker}
+        <div class="comparison-pair">${comparisonSide(source, '−')}<div id="comparison-peer"></div></div>
+        <button type="button" class="button" id="run-copy-comparison" ${picker ? '' : 'hidden'}>Compare contents</button>
+        <div id="copy-comparison-result"></div><p id="form-message" role="alert"></p>
+      </section>`,
   );
-  if (rows.length)
-    $('#run-copy-comparison').onclick = async () => {
-      try {
-        const data = await api('/api/copy-comparison', {
-          left: id,
-          right: $('#compare-copy').value,
-        });
-        $('#copy-comparison-result').innerHTML =
-          `<p role="status">${data.identical ? 'These copies are identical.' : 'These copies have diverged.'}</p>${['added', 'removed', 'changed'].map((k) => `<p>${k}: ${data[k].map(esc).join(', ') || 'none'}</p>`).join('')}<pre class="skill-preview">${esc(data.diff || 'No instruction changes.')}</pre>${(
-            data.fileChanges || []
-          )
-            .filter((x) => x.file !== 'SKILL.md')
-            .map(
-              (x) =>
-                `<details><summary>${esc(x.file)}</summary><pre class="skill-preview">${esc(x.diff)}</pre></details>`,
-            )
-            .join('')}${data.truncated ? '<p>Diff display truncated at 100 KB.</p>' : ''}`;
-      } catch (e) {
-        errorMessage(e.message);
+  const result = $('#copy-comparison-result');
+  if (!rows.length) {
+    result.textContent = 'No separate copies with this name were found.';
+    return;
+  }
+  const select = $('#compare-copy'),
+    run = $('#run-copy-comparison'),
+    peer = $('#comparison-peer');
+  const message = $('#form-message');
+  const other = () => (select ? rows.find((r) => r.id === select.value) : rows[0]);
+  let revision = 0;
+  function resetComparison() {
+    revision++;
+    result.replaceChildren();
+    message.textContent = '';
+    peer.innerHTML = comparisonSide(other(), '+');
+    run.disabled = false;
+  }
+  async function compare() {
+    const current = ++revision;
+    const active = () => current === revision && result.isConnected && modal.open;
+    run.disabled = true;
+    message.textContent = '';
+    result.innerHTML = '<p role="status">Comparing files…</p>';
+    try {
+      const data = await api('/api/copy-comparison', { left: id, right: other().id });
+      if (active()) showComparison(result, data);
+    } catch (error) {
+      if (active()) {
+        result.replaceChildren();
+        errorMessage(error.message);
+        run.hidden = false;
       }
-    };
+    } finally {
+      if (active()) run.disabled = false;
+    }
+  }
+  resetComparison();
+  run.onclick = compare;
+  if (select) select.onchange = resetComparison;
+  else await compare();
 }
 function requireIdle() {
   if (activeJob || activeDraft || multiCopy || pendingWorkspaceRequests) {

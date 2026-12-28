@@ -8,8 +8,8 @@ Check the [Releases page](https://github.com/ldgraham92/skill-desk-app/releases)
 
 Already using 0.4.0 from the former repository? Your files and settings keep their locations. The old update feed may stop working. Install the next verified release from this repository manually. Historical tags preserve the migrated source history. The separate website is outside the app checkout.
 
-1. Open **Manage skills → Installed**. Select personal libraries or add a local Git repository. Search by a phrase from the instructions, a note or a tag.
-2. For an empty library, choose **Add skills → Import from GitHub or Markdown**. Paste this example and choose the agent that should see it.
+1. Open **Library**. Select personal libraries or add a local Git repository. Search by a phrase from the instructions, a note or a tag.
+2. For an empty library, choose **Add skill → Import GitHub or Markdown**. Paste this example and choose the agent that should see it.
 
    ```markdown
    ---
@@ -19,21 +19,28 @@ Already using 0.4.0 from the former repository? Your files and settings keep the
    List the changes, checks run, unresolved decisions and next action. Flag uncertainties.
    ```
 
-3. Review the files and destination. Install only after checking the instructions. Return to **All skills** to copy a starter prompt. To reverse the install, open **Installation history** or use the row menu to archive the copy.
+3. Review the files and destination. Install only after checking the instructions. Return to **Library** and choose an agent to see the exact prompt. To reverse the install, open **History** or use the skill’s actions menu to archive that copy.
+
+## Browse and compare
+
+- Press `/` to search, use the arrow keys and Enter to select, and press Escape to return. In narrow windows, open navigation with the menu above the list.
+- Each row represents a name. Select an installed folder before editing or exporting. **Compare copies** is read-only and opens the diff immediately for a pair. **Files** previews local text up to 200 KB. **History** lists recorded installs for that copy.
+- Select the illustration to preview a gallery choice or a custom PNG, JPEG, WebP or SVG up to 5 MB. Artwork is matched by name and shared by copies of that name on this computer. Imports are scaled to a PNG for display. Choose **Automatic** and save to reset. No artwork is added to the skill or package.
+- Choose **Manage copies** for individual folder checkboxes, archived copies and batch reviews. The Library and this view share the same search and filters.
 
 GitHub imports require Git. The app resolves tree and file links, including branch names with slashes. When a repository has invalid entries or more than 30 skills, search the list and preview up to 30 valid entries at once. You can also browse bundled collections, [import packages](docs/SKILL-PACKAGES.md) or [transfer them directly between devices](docs/NEARBY-SHARING.md).
 
 ## Decide what leaves your machine
 
-Installed descriptions come from skill metadata or previously cached guidance. **Settings & AI** lets you request descriptions in bulk or opt into descriptions for newly discovered skills. The selected CLI receives eligible skill documents. These requests and AI authoring use your agent's allowance. You can pause or cancel a batch.
+Installed descriptions come from skill metadata or previously cached guidance. **Settings** lets you request descriptions in bulk or opt into descriptions for newly discovered skills. The selected CLI receives eligible skill documents. These requests and AI authoring use your agent's allowance. You can pause or cancel a batch.
 
 **For you** can sample Codex or Claude Code history. Read and edit every selected excerpt before asking for recommendations. Masking may miss secrets. **Local usage** counts explicit requests locally without sending excerpts to a model. See [agent support](docs/AGENTS-AND-MODELS.md).
 
 ## Look after your library
 
-- Use the Installed row menu for notes, tags, quality checks and origins. Select multiple rows to favorite, export or review an archive. **Context estimate** shows the largest descriptions and shared terms for the chosen agent. Choose **Edit description** to open a draft. Compare and confirm the replacement to archive the previous copy.
+- Use the skill actions menu for notes, tags, quality checks and origins. Select multiple rows to save, export or review an archive. **Context estimate** shows the largest descriptions and shared terms for the chosen agent. Choose **Edit description** to open a draft. Compare and confirm the replacement to archive the previous copy.
 - **Check for skill updates** checks tracked GitHub copies only on request. Review individual changes before replacing. If copies differ, **Sync copies** lets you choose the source, inspect agent-specific differences and archive each replaced copy.
-- **Maintenance** contains backup, storage and recovery. Verify a backup before restoring, choose a new registered destination when necessary, and explicitly approve replacements. Treat exported files as private. See the [maintenance guide](docs/LIBRARY-MAINTENANCE.md).
+- **Backup & recovery** contains backup, storage and recovery. Verify a backup before restoring, choose a new registered destination when necessary, and explicitly approve replacements. Treat exported files as private. See the [maintenance guide](docs/LIBRARY-MAINTENANCE.md).
 - Save applied draft edits before leaving. If a job or unsaved preview remains, closing or updating offers a choice. The tray can hide the app. Installed skills work after the app quits.
 
 ## Development

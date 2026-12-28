@@ -9,10 +9,15 @@
   if (!updates) {
     updates = document.createElement('button');
     updates.id = 'app-updates';
-    updates.className = 'button';
-    updates.textContent = 'Updates';
+    updates.className = 'icon-control';
+    updates.title = 'Updates';
+    updates.setAttribute('aria-label', 'Updates');
+    updates.innerHTML =
+      '<svg class="desk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>';
     updates.onclick = openUpdates;
-    bar.append(updates);
+    const theme = document.querySelector('.desk-bottom [data-theme-toggle]');
+    if (theme) theme.before(updates);
+    else bar.append(updates);
   }
   const sidebar = document.querySelector('.sidebar');
   if (!sidebar) return;
