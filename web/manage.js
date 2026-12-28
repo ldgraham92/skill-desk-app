@@ -200,6 +200,13 @@ async function loadManage(background = false) {
   }
 }
 function createForm() {
+  if (window.skillDeskMode === 'preview') {
+    showDialog(
+      dialogHeader('Create a skill') +
+        '<p>The preview keeps your agents disconnected. You can still import Markdown into the sample library or edit an example.</p><button id="import-skill" class="button primary">Import a skill</button>',
+    );
+    return;
+  }
   showDialog(
     dialogHeader('Create a skill') +
       `<form id="create-form"><label for="skill-target">Install for</label><select id="skill-target">${projectSelection ? agentOptions(projectAgent) : '<option value="shared">Default skill library</option>' + agentOptions('shared')}</select><label for="skill-brief">What should this skill help you do?</label><textarea id="skill-brief" required maxlength="30000" rows="9" placeholder="Describe the purpose, when to use it, the steps or rules that matter, and the result you want. Include an example request if useful."></textarea><label class="checkbox-label"><input type="checkbox" id="explicit-skill"> Only use when I explicitly request it</label><p class="manage-note">Uses your selected authoring CLI with the installed skill-authoring guidance. You can review the generated instructions before installing.</p><p id="form-message" role="status"></p><button class="button primary" type="submit">Generate preview</button></form>`,
@@ -786,6 +793,11 @@ window.addEventListener('DOMContentLoaded', () => {
 function renderProviderControls() {
   const el = $('#provider-controls');
   if (!el || !providerData) return;
+  if (window.skillDeskMode === 'preview') {
+    el.textContent =
+      'The preview keeps local agents disconnected. Open the regular app to manage them.';
+    return;
+  }
   el.innerHTML = `<label for="author-provider">Author with</label><select id="author-provider">${providerData.providers.map((p) => `<option value="${p.id}" ${p.id === providerData.selected ? 'selected' : ''} ${!p.installed ? 'disabled' : ''}>${p.label}${p.installed ? '' : ' · CLI not installed'}</option>`).join('')}</select>${['opencode', 'cursor'].includes(providerData.selected) ? `<label for="author-model">Model · optional</label><input id="author-model" maxlength="160" value="${esc(providerData.models?.[providerData.selected] || '')}" placeholder="${providerData.selected === 'opencode' ? 'provider/model' : 'CLI default'}"><button class="button" id="save-author-model">Save model</button><p class="manage-note">${providerData.selected === 'opencode' ? 'Use a model ID from opencode models, including DeepSeek models you have configured there.' : 'Use a model ID from agent models.'} Leave this empty to use the tool’s configured default. A valid model ID does not confirm that your account has access. These authoring runs use your CLI configuration and may be saved in its history.</p>` : ''}${providerData.selected === 'opencode' ? '<button class="button" id="list-opencode-models">Browse installed CLI models</button>' : ''}<button class="button" id="test-provider">Test model connection</button><p class="manage-note">${providerData.models?.[providerData.selected] ? 'Model configured: ' + esc(providerData.models[providerData.selected]) : 'Using CLI default model'}. ${providerData.connectionTests?.[providerData.selected]?.status === 'tested' && providerData.connectionTests[providerData.selected].model === (providerData.models?.[providerData.selected] || '') ? 'Connection tested this session.' : 'Connection has not been tested for this selection.'}</p>${providerCapabilities()}<p class="manage-note">Uses the selected CLI's existing login. Generation uses that provider account. Installed does not mean signed in.</p><details class="library-paths"><summary>Library locations</summary><p>New skills install to: <code>${esc(providerData.root)}</code><br>Scanned folders: ${(providerData.libraries || [providerData.root]).map((p) => `<code>${esc(p)}</code>`).join('<br>')}</p></details>`;
 }
 function providerCapabilities() {

@@ -2,5 +2,8 @@
   "productName": "Skill-Desk Preview",
   "identifier": "ca.lgraham.skilldesk.preview",
   "mainBinaryName": "Skill-Desk-Preview",
-  "bundle": { "createUpdaterArtifacts": false }
+  "bundle": {
+    "externalBin": ["binaries/skilldesk-preview-service"],
+    "createUpdaterArtifacts": false
+  }
 }

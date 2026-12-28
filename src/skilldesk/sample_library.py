@@ -31,9 +31,16 @@ SAMPLES = {
 def configure():
     """Use a dedicated profile, including agent locations, history and defaults."""
     home = Path.home()/'.skill-desk-preview'
-    if home.is_symlink():
-        raise ValueError('Choose an ordinary folder for the sample library.')
+    def check_path(path):
+        if path.is_symlink() or (hasattr(path, 'is_junction') and path.is_junction()):
+            raise ValueError('The preview profile cannot contain linked files or folders.')
+
+    check_path(home)
     home.mkdir(mode=0o700, exist_ok=True)
+    # Recheck on every launch, before discovery can resolve a link into a real library.
+    for folder, directories, files in os.walk(home):
+        for name in directories + files:
+            check_path(Path(folder)/name)
     for key in ('SKILL_DESK_ROOT', 'SKILL_DESK_TEST_MODE', 'SKILL_DESK_NATIVE_TEST_REPORT'):
         os.environ.pop(key, None)
     os.environ.update(HOME=str(home), USERPROFILE=str(home), SKILL_DESK_HOME=str(home/'state'),

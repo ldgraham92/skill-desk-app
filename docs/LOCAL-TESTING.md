@@ -16,7 +16,7 @@ Include `[preview]` in a draft pull request title when opening it or pushing a n
 After the regular installer checks, Desktop installers builds separate unsigned
 `preview-windows`, `preview-macos` and `preview-linux` artifacts. Extract both the
 Actions download and the ZIP inside. Open Skill-Desk Preview on macOS or launch
-`Skill-Desk-Preview` beside `skilldesk-service` on Windows or Linux. Linux needs
+`Skill-Desk-Preview` beside `skilldesk-preview-service` on Windows or Linux. Linux needs
 WebKitGTK 4.1 and an AppIndicator library. Platform policies may block unsigned apps.
 
 The preview uses a separate application ID and keeps sample skills and settings

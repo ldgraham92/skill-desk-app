@@ -21,8 +21,7 @@ class SampleLibraryTests(unittest.TestCase):
                 env[key] = str(outside/key)
 
             def launch():
-                run = subprocess.run([sys.executable, str(ROOT/'scripts/skill_desk.py'),
-                                      '--sample-library', '--once', '--no-author'], env=env,
+                run = subprocess.run([sys.executable, str(ROOT/'scripts/preview_service.py'), '--once', '--no-author'], env=env,
                                      capture_output=True, text=True, encoding='utf-8', timeout=15)
                 self.assertEqual(run.returncode, 0, run.stderr)
                 return json.loads(run.stdout)['skills']
@@ -42,3 +41,24 @@ class SampleLibraryTests(unittest.TestCase):
             self.assertIn('An edit.', example.read_text(encoding='utf-8'))
             self.assertFalse(removed.exists())
             self.assertFalse(outside.exists())
+
+    def test_relaunch_rejects_a_linked_library_before_discovery(self):
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp).resolve()
+            trial = home/'.skill-desk-preview'
+            trial.mkdir()
+            (trial/'.seeded').touch()
+            outside = home/'elsewhere'
+            outside.mkdir()
+            link = trial/'.agents'
+            if os.name == 'nt':
+                subprocess.run(['cmd', '/c', 'mklink', '/J', str(link), str(outside)],
+                               check=True, capture_output=True)
+            else:
+                link.symlink_to(outside, target_is_directory=True)
+            run = subprocess.run([sys.executable, str(ROOT/'scripts/preview_service.py'), '--once'],
+                                 env=dict(os.environ, HOME=temp, USERPROFILE=temp),
+                                 capture_output=True, text=True, encoding='utf-8', timeout=15)
+            self.assertNotEqual(run.returncode, 0)
+            self.assertIn('linked files or folders', run.stderr)
+            self.assertEqual(list(outside.iterdir()), [])

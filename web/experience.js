@@ -39,6 +39,13 @@ function ratingForm(index) {
   );
 }
 async function readinessDialog() {
+  if (window.skillDeskMode === 'preview') {
+    showDialog(
+      dialogHeader('Agent readiness') +
+        '<p>The preview keeps agents disconnected. Open the regular app to check installation and sign-in.</p>',
+    );
+    return;
+  }
   const run = ++readinessRun;
   showDialog(
     dialogHeader('Agent readiness') +

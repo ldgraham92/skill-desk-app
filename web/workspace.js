@@ -193,6 +193,8 @@ async function loadUsageInfo() {
   if (view === 'manage' && manageTab === 'for-you') renderManage();
 }
 function recommendationSetup() {
+  if (window.skillDeskMode === 'preview')
+    return '<div class="section-intro"><h2>Recommendations use your agent history</h2><p>The preview leaves your history and agents alone. Explore the bundled skills in Discover or open the regular app for personal recommendations.</p></div>';
   if (!usageInfo)
     return `<div class="library-empty"><p>${esc(usageError || 'Checking available agents and history…')}</p>${usageError ? '<button class="button" id="retry-usage-info">Try again</button>' : ''}</div>`;
   return `<div class="section-intro"><h2>Start with your recent work</h2><p>Find useful skills in AI Hero and PStack, based on your work with the agent you install them for.</p></div><div class="recommendation-utilities"><button class="text-link" id="agent-readiness">Check agent readiness</button><button class="text-link" id="saved-recommendations">Saved & dismissed suggestions</button></div><div class="usage-controls"><div><label for="usage-provider">Find skills for</label><select id="usage-provider" ${usageBusy || projectSelection ? 'disabled' : ''}>${usageInfo.providers.some((p) => p.installed && p.historyAnalysis) ? '' : '<option value="">No agent available</option>'}${usageInfo.providers

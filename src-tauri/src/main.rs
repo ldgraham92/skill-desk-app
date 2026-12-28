@@ -58,9 +58,8 @@ fn launch_service(app: &tauri::AppHandle, window: &tauri::WebviewWindow) -> Resu
         connection.1.clear();
         connection.0.strip_prefix("http://127.0.0.1:").unwrap_or("0").to_string()
     };
-    let command = app.shell().sidecar("skilldesk-service")?;
-    let command = if is_preview(app) { command.arg("--sample-library") } else { command };
-    let (mut rx, child) = command
+    let helper = if is_preview(app) { "skilldesk-preview-service" } else { "skilldesk-service" };
+    let (mut rx, child) = app.shell().sidecar(helper)?
         .env("SKILL_DESK_DEV_MODE", if cfg!(debug_assertions) { "1" } else { "0" })
         .args(["--desktop", "--port", &port, "--parent-pid", &std::process::id().to_string()]).spawn()?;
     *slot = Some(child);
