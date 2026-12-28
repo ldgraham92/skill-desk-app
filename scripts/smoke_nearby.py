@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 
 ROOT=Path(__file__).resolve().parent.parent
@@ -22,7 +23,11 @@ class Instance:
             (folder/'SKILL.md').write_text('---\nname: nearby-smoke\ndescription: Synthetic nearby smoke check\n---\nRead [notes](notes.md).\n',encoding='utf-8')
             (folder/'notes.md').write_text('Sample café notes.',encoding='utf-8')
         binary=ROOT/'dist'/('skilldesk-service.exe' if os.name=='nt' else 'skilldesk-service')
-        self.process=subprocess.Popen([str(binary),'--desktop','--port','0','--no-author','--root',str(self.root)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',env=dict(os.environ,SKILL_DESK_HOME=str(base/'state')))
+        self.launch([str(binary),'--desktop','--port','0','--no-author','--root',str(self.root)],
+                    dict(os.environ,SKILL_DESK_HOME=str(base/'state')))
+
+    def launch(self, command, env):
+        self.process=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',env=env)
         lines=queue.Queue()
         def output():
             for line in self.process.stdout:lines.put(line)
@@ -41,7 +46,15 @@ class Instance:
 
     def post(self, action, data=None):
         request=urllib.request.Request(self.url+'/api/'+action,data=json.dumps(data or {}).encode(),headers={'Content-Type':'application/json','Origin':self.url,'X-Skill-Desk-Token':self.token})
-        with urllib.request.urlopen(request,timeout=15) as response:return json.load(response)
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as error:
+            if action != 'nearby-start':
+                raise
+            # This synthetic setup call has only a mode, no PIN or package.
+            detail = error.read(2048).decode('utf-8', errors='replace')
+            raise AssertionError(f'Packaged Nearby startup failed ({error.code}): {detail}') from error
 
     def phase(self, expected):
         deadline=time.monotonic()+15

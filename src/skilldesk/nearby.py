@@ -10,6 +10,7 @@ import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
+import os
 from pathlib import Path
 import re
 import secrets
@@ -203,9 +204,10 @@ class Session:
             self.touched = time.monotonic()
             self.peers = {k:v for k,v in self.peers.items() if v.get('manual') or self.touched-v['seen'] < 30}
             pending = self.pending
+            hosts = ['127.0.0.1'] if self.server.server_address[0] == '127.0.0.1' else addresses()
             return {'active':not self.stopped.is_set(), 'mode':self.mode, 'alias':self.alias,
                     'pin':self.pin if self.mode=='receive' else '', 'code':security_code(self.fingerprint),
-                    'port':self.port, 'addresses':[f'{ip}:{self.port}' for ip in addresses()], 'phase':self.phase,
+                    'port':self.port, 'addresses':[f'{ip}:{self.port}' for ip in hosts], 'phase':self.phase,
                     'message':self.message, 'warning':self.warning, 'progress':self.progress,
                     'peers':[{k:v for k,v in peer.items() if k!='seen'} for peer in self.peers.values()],
                     'incoming':{'id':pending['id'],'alias':pending['alias'],'ip':pending['ip'],'size':pending['size']} if pending else None}
@@ -434,7 +436,11 @@ class Nearby:
     def active(self): return bool(self.session and not self.session.stopped.is_set())
     def start(self, mode):
         if self.active: raise ValueError('Close the current sharing session first.')
-        self.session=Session(mode)
+        # Opt-in smoke tests never advertise or listen on the local network.
+        if os.environ.get('SKILL_DESK_LOOPBACK_ONLY') == '1':
+            self.session = Session(mode, bind='127.0.0.1', port=0, discover=False)
+        else:
+            self.session = Session(mode)
         return self.session.snapshot()
     def stop(self):
         if self.session:self.session.stop()

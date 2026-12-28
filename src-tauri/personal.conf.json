@@ -1,0 +1,9 @@
+{
+  "productName": "Skill-Desk Personal Preview",
+  "identifier": "ca.lgraham.skilldesk.personalpreview",
+  "mainBinaryName": "Skill-Desk-Personal",
+  "bundle": {
+    "externalBin": ["binaries/skilldesk-personal-service"],
+    "createUpdaterArtifacts": false
+  }
+}

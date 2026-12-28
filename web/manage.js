@@ -1,14 +1,46 @@
 'use strict';
+const personalSnapshot = window.skillDeskMode === 'preview' && window.skillDeskSnapshot;
+function showSnapshotSummary() {
+  const { copied, skipped, omitted, projects, unavailable } = personalSnapshot;
+  showDialog(
+    dialogHeader('Snapshot summary') +
+      `<p>These totals reflect your personal libraries and registered projects on first launch.</p>
+      <dl class="snapshot-counts">
+        <div><dt>Skill copies</dt><dd>${esc(copied)}</dd></div>
+        <div><dt>Project workspaces</dt><dd>${esc(projects)}</dd></div>
+        <div><dt>Skills skipped</dt><dd>${esc(skipped)}</dd></div>
+        <div><dt>Supporting files or folders omitted</dt><dd>${esc(omitted)}</dd></div>
+        <div><dt>Unavailable locations</dt><dd>${esc(unavailable)}</dd></div>
+      </dl>
+      <p class="manage-note">Skipped skills were left out entirely. Copied skills may omit links, caches, private files and items over the size limit. Unavailable locations include registered projects and library folders that could not be copied.</p>
+      <h3>Where changes go</h3>
+      <p>Edits, imports and archives stay in <code>~/.skill-desk-personal-preview</code>. This preview has no active connection to your agents or original folders. Changes never sync back.</p>`,
+  );
+}
 if (window.skillDeskMode && window.skillDeskMode !== 'local') {
   const modeBanner = document.createElement('div');
   modeBanner.className = 'instance-banner';
   modeBanner.setAttribute('role', 'note');
-  modeBanner.textContent =
-    window.skillDeskMode === 'preview'
-      ? 'PREVIEW · Sample library · Local agents disabled'
-      : window.skillDeskMode === 'test'
-        ? 'TEST INSTANCE · Synthetic data · Temporary libraries'
-        : 'LOCAL DEVELOPMENT BUILD';
+  if (personalSnapshot) {
+    modeBanner.classList.add('snapshot-banner');
+    modeBanner.innerHTML =
+      '<span><strong>Local copy</strong> · Edits stay here. Originals unchanged. Agents disconnected.</span><button id="snapshot-summary" aria-haspopup="dialog">Snapshot summary</button>';
+    const summary = modeBanner.querySelector('button');
+    if (personalSnapshot.skipped || personalSnapshot.omitted || personalSnapshot.unavailable) {
+      summary.insertAdjacentHTML(
+        'afterbegin',
+        '<span role="img" aria-label="Some items left out">⚠ </span>',
+      );
+      summary.title = 'Some items were left out of this preview';
+    }
+    summary.onclick = showSnapshotSummary;
+  } else
+    modeBanner.textContent =
+      window.skillDeskMode === 'preview'
+        ? 'PREVIEW · Sample library · Local agents disabled'
+        : window.skillDeskMode === 'test'
+          ? 'TEST INSTANCE · Synthetic data · Temporary libraries'
+          : 'LOCAL DEVELOPMENT BUILD';
   document.querySelector('.topbar').before(modeBanner);
 }
 let providerData = null,
@@ -203,7 +235,7 @@ function createForm() {
   if (window.skillDeskMode === 'preview') {
     showDialog(
       dialogHeader('Create a skill') +
-        '<p>The preview keeps your agents disconnected. You can still import Markdown into the sample library or edit an example.</p><button id="preview-import" class="button primary">Import a skill</button>',
+        '<p>The preview keeps your agents disconnected. You can import Markdown or edit a skill in this local preview.</p><button id="preview-import" class="button primary">Import a skill</button>',
     );
     return;
   }
@@ -215,6 +247,9 @@ function createForm() {
 function importForm() {
   showDialog(
     dialogHeader('Import a skill') +
+      (personalSnapshot
+        ? '<p class="manage-note">Imports go into this preview only. Your original agent folders stay unchanged.</p>'
+        : '') +
       `<form id="import-form"><label for="skill-target">Install for</label><select id="skill-target">${projectSelection ? agentOptions(projectAgent) : '<option value="shared">Default skill library</option>' + agentOptions('shared')}</select><label for="import-mode">Import from</label><select id="import-mode"><option value="markdown">Markdown text or file</option><option value="github">GitHub repository</option></select><div id="markdown-fields"><label for="md-file">Markdown file</label><input type="file" id="md-file" accept=".md,.markdown,text/markdown,text/plain"><label for="md-content">Or paste Markdown</label><textarea id="md-content" rows="7" maxlength="200000" placeholder="Paste SKILL.md, including its YAML name and description."></textarea><details><summary>Ordinary Markdown without skill metadata?</summary><label for="md-name">Skill name</label><input id="md-name" placeholder="my-skill" maxlength="63"><label for="md-description">When should the agent use this skill?</label><input id="md-description" maxlength="1024"></details></div><div id="github-fields" hidden><label for="repo-url">GitHub URL</label><input type="url" id="repo-url" placeholder="https://github.com/owner/repository"><label for="repo-ref">Branch or tag <small>optional</small></label><input id="repo-ref" placeholder="Repository default"><label for="repo-path">Skill folder <small>optional</small></label><input id="repo-path" placeholder="skills/my-skill"><p class="manage-note">Repository imports preserve the complete skill folder, including references, scripts, licenses, and invocation settings. Tree and SKILL.md links work with branch and tag names containing slashes.</p></div><p id="form-message" role="status"></p><button class="button primary" type="submit">Preview import</button></form>`,
   );
 }
@@ -257,7 +292,7 @@ function previewDraft(result) {
       (result.targetHarness
         ? `<p>Install a separate copy in ${harnessLabel(result.targetHarness)}. All included files are preserved. Review any harness-specific tools or instructions before using the copy.</p>`
         : '') +
-      `<p><span class="tag">${esc(result.kind)}</span></p>${result.candidates.length > 1 ? `<label for="candidate">Choose a skill to install</label><select id="candidate">${result.candidates.map((s) => `<option value="${esc(s.candidate)}">${esc(s.name)}</option>`).join('')}</select>` : ''}<div id="candidate-preview"></div><p id="form-message" role="status"></p><div class="manage-actions"><button class="button" id="discard-draft">Discard preview</button><button class="button primary" id="install-draft">${result.project ? 'Install in ' + esc(result.project.name) : result.targetHarness ? 'Install in ' + harnessLabel(result.targetHarness) : 'Install in personal library'}</button></div>`,
+      `<p><span class="tag">${esc(result.kind)}</span></p>${result.candidates.length > 1 ? `<label for="candidate">Choose a skill to install</label><select id="candidate">${result.candidates.map((s) => `<option value="${esc(s.candidate)}">${esc(s.name)}</option>`).join('')}</select>` : ''}<div id="candidate-preview"></div><p id="form-message" role="status"></p><div class="manage-actions"><button class="button" id="discard-draft">Discard preview</button><button class="button primary" id="install-draft">${personalSnapshot ? 'Install in preview' : result.project ? 'Install in ' + esc(result.project.name) : result.targetHarness ? 'Install in ' + harnessLabel(result.targetHarness) : 'Install in personal library'}</button></div>`,
   );
   renderCandidate();
 }
@@ -883,13 +918,152 @@ window.skillDeskSaveTheme = (value) => {
 };
 
 // Portable packages contain only explicitly selected skill folders.
-function exportPackageForm() {
-  const rows = skills.filter((s) => scopeMatches(s) && matchesHarness(s));
+function shareSkills() {
+  if (drawer.matches) showNav(false);
   showDialog(
-    dialogHeader('Export skills package') +
-      `<p>Select skills to move to another device. Full folders are included. Review private text and supporting files before sharing; credentials and app state are not part of the package metadata.</p><div class="manage-actions"><button class="button" id="package-select-all">Select all shown</button><button class="button" id="package-select-none">Clear selection</button></div><div class="package-list">${rows.map((s) => `<label class="checkbox-label"><input type="checkbox" name="package-skill" value="${esc(s.id)}" ${s.id === selected ? 'checked' : ''}> ${esc(s.name || s.id)} ${harnessBadges(s)} <small>${esc(s.library)}</small></label>`).join('') || '<p>No skills for this provider.</p>'}</div><p id="form-message" role="status"></p><button class="button primary" id="prepare-export">Review package</button>`,
+    dialogHeader('Share skills') +
+      `<p>Open Skill-Desk on both desktops and connect them to the same local network.</p>
+    <div class="share-choices">
+      <button id="share-send"><svg class="desk-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 15v5h16v-5M12 15V3m-5 5 5-5 5 5"/></svg>
+        <strong>Send skills</strong><span>Choose skills and review the files before connecting.</span></button>
+      <button id="share-receive"><svg class="desk-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 15v5h16v-5M12 3v12m-5-5 5 5 5-5"/></svg>
+        <strong>Receive skills</strong><span>Show this desktop's PIN and approve a transfer.</span></button>
+    </div>
+    <section class="share-files"><h3>Use a ZIP file</h3>
+      <p class="manage-note">Move a package by USB or your preferred file service. The receiver chooses what to install.</p>
+      <div class="manage-actions"><button class="button" id="share-save">Export package</button><button class="button" id="share-import">Import package</button></div>
+    </section><p id="form-message" role="alert"></p>`,
   );
+  $('#share-send').onclick = () => exportPackageForm('send');
+  $('#share-receive').onclick = () => openNearby('receive');
+  $('#share-save').onclick = () => exportPackageForm('file');
 }
+
+$('#share-skills').onclick = shareSkills;
+
+function exportPackageForm(intent = 'export', chosen = null) {
+  const rows = skills.filter(
+    (s) =>
+      scopeMatches(s) &&
+      (projectSelection ? (s.harnesses || []).includes(projectAgent) : matchesHarness(s)),
+  );
+  const copies = new Map(manageData.installed.map((s) => [s.id, s]));
+  // A filtered-out selection remains in memory when the library shows no results.
+  const current = $('.skill-row[aria-pressed="true"]')?.dataset.skill;
+  const active = chosen || new Set(current ? [current] : []);
+  const scope = projectSelection
+    ? selectedProject()?.name + ' · ' + harnessLabel(projectAgent)
+    : harnessFilter === 'all'
+      ? 'Personal library'
+      : 'Personal library · ' + harnessLabel(harnessFilter);
+  showDialog(
+    dialogHeader(intent === 'send' ? 'Choose skills to send' : 'Export skills package') +
+      `<p>${esc(scope)} · Full skill folders are included. Check the files for private content before sharing.</p>
+      <input id="package-search" type="search" aria-label="Find skills to share" placeholder="Find a skill or agent">
+      <div class="share-select manage-actions"><button class="text-link" id="package-select-all">Select all shown</button><button class="text-link" id="package-select-none">Clear selection</button>
+      <span id="package-count" role="status"></span></div>
+      <div class="package-list share-list">${rows
+        .map((s) => {
+          const installed = copies.get(s.id);
+          const title = copyTitle(installed || s);
+          return `<label class="checkbox-label" title="${esc(s.library)}">
+        <input type="checkbox" name="package-skill" value="${esc(s.id)}" ${active.has(s.id) ? 'checked' : ''}>
+        <span><strong>${esc(displaySkillName(s.name || s.id))}</strong><small>${esc(s.name || s.id)} · ${esc(title)}</small></span>
+        </label>`;
+        })
+        .join(
+          '',
+        )}<p id="share-empty">${rows.length ? 'No matching skills. Try a different search.' : 'No skills in this library. Switch workspaces or choose another agent.'}</p></div>
+      <p id="form-message" role="alert"></p>
+      <div class="manage-actions share-footer"><button class="button" id="share-back">Back</button><button class="button primary" id="prepare-export" data-intent="${intent}">Review package</button></div>`,
+  );
+  const search = $('#package-search');
+  const options = [...modal.querySelectorAll('[name=package-skill]')];
+  const update = () => {
+    const term = search.value.toLowerCase().trim();
+    let shown = 0,
+      count = 0,
+      hidden = 0;
+    options.forEach((input, i) => {
+      const label = input.closest('label');
+      const tags = (rows[i].harnesses || []).map(harnessLabel).join(' ');
+      label.hidden = !(label.textContent + ' ' + tags).toLowerCase().includes(term);
+      if (!label.hidden) shown++;
+      if (input.checked) {
+        count++;
+        if (label.hidden) hidden++;
+      }
+    });
+    $('#share-empty').hidden = !!shown;
+    $('#package-count').textContent =
+      count + ' selected' + (hidden ? ' · ' + hidden + ' hidden' : '');
+    $('#prepare-export').disabled = !count || count > 500;
+    $('#package-select-all').disabled = !shown;
+    $('#package-select-none').disabled = !count;
+    $('#form-message').textContent = count > 500 ? 'Choose up to 500 skills per package.' : '';
+  };
+  $('#share-back').onclick = shareSkills;
+  $('#package-select-all').onclick = () => {
+    for (const input of options) if (!input.closest('label').hidden) input.checked = true;
+    update();
+  };
+  $('#package-select-none').onclick = () => {
+    for (const input of options) input.checked = false;
+    update();
+  };
+  search.oninput = update;
+  $('.share-list').onchange = update;
+  update();
+}
+
+function reviewExport(result, ids, intent) {
+  const rows = result.manifest.skills;
+  const details =
+    rows.length +
+    (rows.length === 1 ? ' skill' : ' skills') +
+    ' · ' +
+    (result.bytes < 100000
+      ? Math.ceil(result.bytes / 1000) + ' KB'
+      : (result.bytes / 1000000).toFixed(2) + ' MB');
+  showDialog(
+    dialogHeader('Review export') +
+      `<p><strong>${details}</strong></p><p>Check these files for private information. The package includes each selected skill's full folder.</p>
+    <div class="package-list share-manifest">${rows
+      .map((s) => {
+        const files = Object.keys(s.files);
+        return `<details ${rows.length === 1 ? 'open' : ''}><summary>${esc(s.name)} · ${files.length} ${files.length === 1 ? 'file' : 'files'}</summary>
+      <ul>${files.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></details>`;
+      })
+      .join('')}</div><p id="form-message" class="source-path" role="status"></p>
+    <div class="manage-actions share-footer"><button id="change-package" class="button">Change selection</button>
+    <button class="button ${intent === 'file' ? 'primary' : ''}" id="download-package">Save package to Downloads</button>
+    ${intent === 'file' ? '' : '<button class="button primary" id="nearby-send-export">Send to device</button>'}</div>`,
+  );
+  $('#change-package').onclick = () => exportPackageForm(intent, new Set(ids));
+  const send = $('#nearby-send-export');
+  if (send) send.onclick = () => openNearby('send', result.export, details);
+  $('#download-package').onclick = async (e) => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    if (send) send.disabled = true;
+    try {
+      const saved = await api('/api/package-save', { export: result.export });
+      if (!button.isConnected || !modal.open) return;
+      button.textContent = 'Package saved';
+      if (send) send.hidden = true;
+      $('#form-message').textContent =
+        'Saved to ' +
+        saved.path +
+        '. Transfer this file to your other device and choose Share skills → Import package.';
+    } catch (err) {
+      if (!button.isConnected || !modal.open) return;
+      errorMessage(err.message);
+      button.disabled = false;
+      if (send) send.disabled = false;
+    }
+  };
+}
+
 function importPackageForm() {
   showDialog(
     dialogHeader('Import skills package') +
@@ -947,8 +1121,7 @@ document.addEventListener('click', async (e) => {
     ![
       'export-package',
       'import-package',
-      'package-select-all',
-      'package-select-none',
+      'share-import',
       'prepare-export',
       'prepare-package',
       'install-package',
@@ -964,7 +1137,7 @@ document.addEventListener('click', async (e) => {
       exportPackageForm();
       return;
     }
-    if (b.id === 'import-package') {
+    if (b.id === 'import-package' || b.id === 'share-import') {
       if (packageInstalling) {
         toast('Wait for the package installation to finish.');
         return;
@@ -980,10 +1153,6 @@ document.addEventListener('click', async (e) => {
       importPackageForm();
       return;
     }
-    if (b.id === 'package-select-all' || b.id === 'package-select-none')
-      document
-        .querySelectorAll('[name=package-skill]')
-        .forEach((x) => (x.checked = b.id === 'package-select-all'));
     if (b.id === 'prepare-export') {
       const ids = Array.from(
         document.querySelectorAll('[name=package-skill]:checked'),
@@ -993,37 +1162,7 @@ document.addEventListener('click', async (e) => {
       b.disabled = true;
       $('#form-message').textContent = 'Preparing package…';
       const result = await api('/api/package-export', { ids });
-      showDialog(
-        dialogHeader('Review export') +
-          `<p>${result.manifest.skills.length} skills · ${(result.bytes / 1000000).toFixed(2)} MB. The download contains the actual files listed below. Check them for private information before sharing.</p><div class="package-list">${result.manifest.skills
-            .map(
-              (s) =>
-                `<details><summary>${esc(s.name)} · ${Object.keys(s.files).length} files</summary><ul>${Object.keys(
-                  s.files,
-                )
-                  .map((f) => `<li>${esc(f)}</li>`)
-                  .join('')}</ul></details>`,
-            )
-            .join(
-              '',
-            )}</div><p id="form-message" role="status"></p><div class="manage-actions"><button class="button" id="download-package">Download package</button><button class="button primary" id="nearby-send-export">Send to device</button></div>`,
-      );
-      $('#nearby-send-export').onclick = () => openNearby('send', result.export);
-      $('#download-package').textContent = 'Save package to Downloads';
-      $('#download-package').onclick = async () => {
-        const button = $('#download-package');
-        button.disabled = true;
-        try {
-          const saved = await api('/api/package-save', { export: result.export });
-          $('#form-message').textContent =
-            'Saved to ' +
-            saved.path +
-            '. Transfer this file to your other device and choose Import package.';
-        } catch (err) {
-          errorMessage(err.message);
-          button.disabled = false;
-        }
-      };
+      if (b.isConnected && modal.open) reviewExport(result, ids, b.dataset.intent);
     }
     if (b.id === 'prepare-package') {
       const file = $('#package-file').files[0];
@@ -1096,31 +1235,84 @@ document.addEventListener('click', async (e) => {
 let nearbyView = null,
   nearbyTimer = null,
   nearbyStop = Promise.resolve();
-async function openNearby(mode, exportId = null) {
-  if (activeDraft || activeJob || packageInstalling) {
-    toast('Finish the current skill job or preview first.');
+
+// Finishing one session must not inadvertently stop the next one, even if
+// Close was pressed while the first HTTPS listener was still starting.
+function stopNearby() {
+  const current = nearbyView;
+  if (!current) return;
+  nearbyView = null;
+  clearTimeout(nearbyTimer);
+  if (!current.started) return;
+  nearbyStop = current.started
+    .then(
+      () => api('/api/nearby-stop', {}),
+      () => {},
+    )
+    .catch(() => toast('Sharing connection lost. The session will expire automatically.'));
+}
+async function openNearby(mode, exportId = null, details = '') {
+  if (activeDraft || activeJob || packageInstalling || multiCopy || pendingWorkspaceRequests) {
+    if (modal.open) errorMessage('Finish the current skill job or preview first.');
+    else toast('Finish the current skill job or preview first.');
     return;
   }
   if (nearbyView) return;
-  const viewState = { mode, exportId };
+  const viewState = { mode, exportId, details };
   nearbyView = viewState;
+  const heading = dialogHeader(
+    mode === 'receive' ? 'Receive from another device' : 'Send to another device',
+  );
+  showDialog(heading + '<p id="form-message" role="status">Starting local sharing…</p>');
   try {
     await nearbyStop;
-    const state = await api('/api/nearby-start', { mode });
-    if (nearbyView !== viewState) {
-      await api('/api/nearby-stop', {});
-      return;
-    }
+    if (nearbyView !== viewState || !modal.open) return;
+    viewState.started = api('/api/nearby-start', { mode });
+    const state = await viewState.started;
+    if (nearbyView !== viewState || !modal.open) return;
     showDialog(
-      dialogHeader(mode === 'receive' ? 'Receive from another device' : 'Send to another device') +
-        `<p>Keep Skill-Desk open on both devices on the same local network. Closing this window stops sharing.</p><div id="nearby-identity"></div><p class="manage-note" id="nearby-warning"></p>${mode === 'send' ? `<label for="nearby-peer">Receiving device</label><select id="nearby-peer"><option value="">Looking for devices…</option></select><p class="manage-note">Open Receive on the other device. If it does not appear, use its displayed address.</p><details><summary>Connect using an address</summary><label for="nearby-address">Receiver address and port</label><input id="nearby-address" placeholder="192.168.1.20:53317"><button class="button" id="nearby-probe">Find device</button></details><p>Receiver security code: <code id="nearby-peer-code">Choose a device</code></p><label class="checkbox-label"><input type="checkbox" id="nearby-confirm"> I checked that this code matches the receiving device.</label><label for="nearby-pin">Six-digit PIN shown on the receiver</label><input id="nearby-pin" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="000000"><button class="button primary" id="nearby-send">Request transfer</button>` : ''}<div id="nearby-offer"></div><div id="nearby-progress"><progress max="100" value="0" aria-label="Transfer progress"></progress><span></span></div><p id="nearby-message" role="status"></p><div id="nearby-review" hidden><label for="nearby-target">Install into</label><select id="nearby-target"><option value="shared">Default skill library</option><option value="codex">Codex</option><option value="claude">Claude Code</option><option value="opencode">OpenCode</option><option value="cursor">Cursor</option></select><button class="button primary" id="nearby-preview">Review received package</button></div><p id="form-message" role="alert"></p><p class="manage-note">Sharing stops after 10 minutes, or after 60 seconds without this window checking in. Only selected packages are shared; your installed library stays private.</p><button class="button" id="nearby-stop">Stop sharing</button>`,
+      heading +
+        `<p>${mode === 'send' ? `<strong>${esc(details)}</strong> · On your other desktop, choose Share skills → Receive skills.` : 'Compare the security code with the sender, then give them the PIN. Keep this window open.'}</p>
+        <div id="nearby-identity"></div>
+        <p class="manage-note" id="nearby-warning"></p>
+        ${
+          mode === 'send'
+            ? `<label for="nearby-peer">Receiving device</label>
+        <select id="nearby-peer"><option value="">Looking for devices…</option></select>
+        <details class="nearby-manual"><summary>Connect using an address or QR code</summary>
+          <label for="nearby-address">Receiver address and port</label>
+          <input id="nearby-address" placeholder="192.168.1.20:53317" autocomplete="off">
+          <button class="button" id="nearby-probe">Find device</button><div id="nearby-read-qr"></div>
+        </details>
+        <p>Receiver security code <code id="nearby-peer-code">Choose a device</code></p>
+        <label class="checkbox-label"><input type="checkbox" id="nearby-confirm"> I checked that this code matches the receiving device.</label>
+        <label for="nearby-pin">Six-digit PIN shown on the receiver</label>
+        <input id="nearby-pin" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="000000">
+        <button class="button primary" id="nearby-send" disabled>Request transfer</button>`
+            : ''
+        }
+        <div id="nearby-offer"></div>
+        <div id="nearby-progress"><progress max="100" value="0" aria-label="Transfer progress"></progress><span></span></div>
+        <p id="nearby-message" role="status"></p><p id="form-message" role="alert"></p>
+        <p class="manage-note">Sharing stops after 10 minutes, after 60 seconds without a connection, or when you close this window.</p>
+        <button class="button" id="nearby-stop">Stop sharing</button>`,
     );
     paintNearby(state);
+    if (mode === 'send') {
+      // Manually looking for a different device requires fresh confirmation.
+      $('.nearby-manual').addEventListener('toggle', (event) => {
+        if (!event.currentTarget.open || nearbyView !== viewState || $('#nearby-peer').disabled)
+          return;
+        $('#nearby-peer').value = '';
+        $('#nearby-peer').dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      document.dispatchEvent(new CustomEvent('skilldesk-nearby-send'));
+    }
     async function poll() {
-      if (nearbyView !== viewState) return;
+      if (nearbyView !== viewState || !modal.open) return;
       try {
         const next = await api('/api/nearby-status', {});
-        if (nearbyView !== viewState) return;
+        if (nearbyView !== viewState || !modal.open) return;
         paintNearby(next);
         if (!next.active) return;
       } catch (error) {
@@ -1131,20 +1323,81 @@ async function openNearby(mode, exportId = null) {
     }
     nearbyTimer = setTimeout(poll, 1000);
   } catch (error) {
-    nearbyView = null;
-    errorMessage(error.message);
+    if (nearbyView !== viewState) return;
+    stopNearby();
+    if (!modal.open) return;
+    showDialog(
+      heading +
+        `<p role="alert">${esc(error.message)}</p><button class="button" id="retry-nearby">Try again</button>`,
+    );
+    $('#retry-nearby').onclick = () => openNearby(mode, exportId, details);
   }
 }
+function nearbySuccess(state) {
+  const current = nearbyView;
+  const sent = state.phase === 'sent';
+  showDialog(
+    dialogHeader('Transfer successful') +
+      `<div class="nearby-success"><h3>${sent ? 'Package sent successfully' : 'Package received successfully'}</h3>
+    <p>${sent ? 'The receiving device can now review and install the skills. Send the same reviewed package to another desktop, or close to finish.' : 'Review the files and select the skills to install. Closing this window discards the received package.'}</p></div>
+    ${
+      sent
+        ? '<button class="button primary" id="nearby-send-again">Send to another device</button>'
+        : `<label for="nearby-target">Install into</label><select id="nearby-target"><option value="shared">Default skill library</option>${agentOptions('shared')}</select>
+    <button class="button primary" id="nearby-preview">Review received package</button>`
+    }
+    <p id="form-message" role="alert"></p><button class="button" id="nearby-stop">Close and stop sharing</button>`,
+  );
+  if (sent)
+    $('#nearby-send-again').onclick = () => {
+      stopNearby();
+      openNearby('send', current.exportId, current.details);
+    };
+}
+
+function paintNearbyIdentity(state) {
+  const addresses = state.addresses || [];
+  const signature = JSON.stringify([state.alias, state.code, state.pin, addresses]);
+  if (nearbyView.identity === signature) return;
+  nearbyView.identity = signature;
+  $('#nearby-identity').innerHTML = `<p>Your device <strong>${esc(state.alias)}</strong></p>`;
+  if (state.mode !== 'receive') return;
+  const address = addresses[0] || '';
+  $('#nearby-identity').insertAdjacentHTML(
+    'beforeend',
+    `<div class="nearby-codes">
+     <div><small>Receiver PIN</small><strong>${esc(state.pin)}</strong></div>
+     <div><small>Security code · compare on sender</small><code>${esc(state.code)}</code></div>
+    </div>
+    <div id="nearby-receiver-address" class="manage-note" data-address="${esc(address)}">${address ? 'Receiver address ' + addresses.map((a) => `<code>${esc(a)}</code>`).join(' or ') : 'No local IPv4 address found. Connect to your local network.'}</div>
+    <div id="nearby-address-qr"></div>`,
+  );
+  document.dispatchEvent(
+    new CustomEvent('skilldesk-receiver-address', {
+      detail: { address, addresses: [...addresses] },
+    }),
+  );
+}
+
+function updateNearbySend() {
+  const button = $('#nearby-send');
+  if (!button || !nearbyView) return;
+  const state = nearbyView.state;
+  const peer = state?.peers?.find((p) => p.id === $('#nearby-peer').value);
+  const busy =
+    !state?.active || ['waiting', 'sending'].includes(state.phase) || nearbyView.requesting;
+  $('#nearby-confirm').disabled = $('#nearby-pin').disabled = !!busy || !peer;
+  button.disabled =
+    !!busy || !peer || !$('#nearby-confirm').checked || !/^[0-9]{6}$/.test($('#nearby-pin').value);
+}
+
 function paintNearby(state) {
   if (!nearbyView) return;
   if (['sent', 'received'].includes(state.phase) && state.active) {
     nearbyView.state = state;
     if (!nearbyView.completed) {
       nearbyView.completed = true;
-      showDialog(
-        dialogHeader('Transfer successful') +
-          `<div class="nearby-success"><h3>${state.phase === 'sent' ? 'Package sent successfully' : 'Package received successfully'}</h3><p>${state.phase === 'sent' ? 'The receiving device can now review and install the skills.' : 'Your package is ready. Review and select the skills before installing them.'}</p></div>${state.phase === 'received' ? `<label for="nearby-target">Install into</label><select id="nearby-target"><option value="shared">Default skill library</option><option value="codex">Codex</option><option value="claude">Claude Code</option><option value="opencode">OpenCode</option><option value="cursor">Cursor</option></select><button class="button primary" id="nearby-preview">Review received package</button><p class="manage-note">Closing without reviewing discards the received package.</p>` : ''}<p id="form-message" role="alert"></p><button class="button" id="nearby-stop">Close and stop sharing</button>`,
-      );
+      nearbySuccess(state);
     }
     return;
   }
@@ -1164,8 +1417,7 @@ function paintNearby(state) {
       .forEach((b) => (b.disabled = true));
     return;
   }
-  $('#nearby-identity').innerHTML =
-    `<p>Your device: <strong>${esc(state.alias)}</strong></p>${state.mode === 'receive' ? `<div class="nearby-codes"><div><small>Receiver PIN</small><strong>${esc(state.pin)}</strong></div><div><small>Security code · compare on sender</small><code>${esc(state.code)}</code></div></div><p class="manage-note">Address: ${state.addresses.map(esc).join(' or ') || 'No local IPv4 address found. Connect to your local network.'}</p>` : ''}`;
+  paintNearbyIdentity(state);
   $('#nearby-warning').textContent = state.warning || '';
   $('#nearby-message').textContent =
     (state.message || 'Ready. Waiting for another device.') +
@@ -1177,7 +1429,6 @@ function paintNearby(state) {
   $('#nearby-progress progress').value = state.progress;
   $('#nearby-progress span').textContent =
     state.phase === 'waiting' ? 'Waiting for acceptance…' : state.progress + '%';
-  $('#nearby-review').hidden = state.phase !== 'received';
   const offer = state.phase === 'offered' ? state.incoming : null;
   const offerKey = offer?.id || '';
   if ($('#nearby-offer').dataset.offer !== offerKey) {
@@ -1207,18 +1458,16 @@ function paintNearby(state) {
     const busy = ['waiting', 'sending'].includes(state.phase);
     $('#nearby-send').textContent =
       state.phase === 'failed' ? 'Retry transfer' : 'Request transfer';
-    $('#nearby-send').disabled = busy || state.phase === 'sent';
+    updateNearbySend();
     select.disabled = busy;
     $('#nearby-probe').disabled = busy;
   }
 }
 modal.addEventListener('close', () => {
-  if (!nearbyView) return;
-  nearbyView = null;
-  clearTimeout(nearbyTimer);
-  nearbyStop = api('/api/nearby-stop', {}).catch(() =>
-    toast('Sharing connection lost; the session will expire automatically.'),
-  );
+  if (!modal.open) stopNearby();
+});
+modal.addEventListener('input', (e) => {
+  if (e.target.id === 'nearby-pin' || e.target.id === 'nearby-confirm') updateNearbySend();
 });
 modal.addEventListener('change', (e) => {
   if (e.target.id === 'nearby-peer') {
@@ -1226,6 +1475,7 @@ modal.addEventListener('change', (e) => {
     $('#nearby-pin').value = '';
     const peer = nearbyView?.state?.peers.find((p) => p.id === e.target.value);
     $('#nearby-peer-code').textContent = peer?.code || 'Choose a device';
+    updateNearbySend();
   }
 });
 document.addEventListener('click', async (e) => {
@@ -1268,13 +1518,21 @@ document.addEventListener('click', async (e) => {
         $('#nearby-confirm').focus();
       }
     }
-    if (b.id === 'nearby-send')
-      state = await api('/api/nearby-send', {
-        export: current.exportId,
-        peer: $('#nearby-peer').value,
-        pin: $('#nearby-pin').value,
-        confirmed: $('#nearby-confirm').checked,
-      });
+    if (b.id === 'nearby-send') {
+      current.requesting = true;
+      updateNearbySend();
+      try {
+        state = await api('/api/nearby-send', {
+          export: current.exportId,
+          peer: $('#nearby-peer').value,
+          pin: $('#nearby-pin').value,
+          confirmed: $('#nearby-confirm').checked,
+        });
+      } finally {
+        current.requesting = false;
+        if (nearbyView === current) updateNearbySend();
+      }
+    }
     if (b.id === 'nearby-accept' || b.id === 'nearby-reject')
       state = await api('/api/nearby-decide', {
         id: current.state?.incoming?.id,
@@ -1288,9 +1546,9 @@ document.addEventListener('click', async (e) => {
       previewPackage(result);
       return;
     }
-    if (nearbyView === current && state) paintNearby(state);
+    if (nearbyView === current && state && modal.open) paintNearby(state);
   } catch (error) {
-    errorMessage(error.message);
+    if (b.isConnected && modal.open) errorMessage(error.message);
   } finally {
     if (b.id === 'nearby-probe' && b.isConnected) b.textContent = 'Find device';
     if (b.isConnected && !['nearby-send', 'nearby-preview'].includes(b.id)) b.disabled = false;

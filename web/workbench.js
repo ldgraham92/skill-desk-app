@@ -8,7 +8,7 @@ function draftKey() {
   return { draft: activeDraft.draft, candidate: selectedCandidate().candidate };
 }
 function draftActions() {
-  return `<div class="manage-actions"><button class="button" id="edit-draft">Edit instructions</button><button class="button" id="revise-draft">Revise with agent</button><button class="button" id="draft-revisions">Compare revision</button><button class="button" id="save-draft">Save draft locally</button><button class="button" id="maint-draft-tools">Files and revisions</button></div>`;
+  return `<div class="manage-actions"><button class="button" id="edit-draft">Edit instructions</button>${window.skillDeskMode === 'preview' ? '' : '<button class="button" id="revise-draft">Revise with agent</button>'}<button class="button" id="draft-revisions">Compare revision</button><button class="button" id="save-draft">Save draft locally</button><button class="button" id="maint-draft-tools">Files and revisions</button></div>`;
 }
 function editorForm() {
   const s = selectedCandidate();
@@ -123,7 +123,10 @@ function duplicateForm(id) {
 }
 function multiCopyForm(id) {
   showDialog(
-    dialogHeader('Copy to agents') +
+    dialogHeader(personalSnapshot ? 'Copy within preview' : 'Copy to agents') +
+      (personalSnapshot
+        ? '<p class="manage-note">These agent folders are local copies. Your agents stay disconnected.</p>'
+        : '') +
       `<p>Choose destinations in ${esc(selectedProject()?.name || 'your personal libraries')}. Each copy is independent. You will review conflicts before installing.</p>${Object.entries(
         agentLabels,
       )

@@ -200,6 +200,7 @@ function detail(s, rows) {
   const state = copyStatus(row);
   const template = window.QuickSkills?.prompt(s, agent);
   const cmd = template ?? skillPrompt(s, agent).trim();
+  const copyLabel = personalSnapshot ? 'Copy within preview' : 'Copy to agents';
   const more = `<details class="action-menu"><summary id="skill-actions" aria-label="Skill actions" class="icon-control">${symbol('more')}</summary><div class="action-popover">
  <button data-art-edit="${esc(s.name)}">Change artwork</button>
  <button id="prompt-template" data-id="${id}" data-agent="${agent}">Prompt template…</button>
@@ -209,7 +210,7 @@ function detail(s, rows) {
  ${row.diverged ? `<button data-insight="difference" data-id="${id}">Review intentional differences</button>` : ''}
  <button data-maint-quality="${id}">Check quality</button>
  <button data-duplicate-skill="${id}">Duplicate as new skill</button>
- <button data-multi-copy="${id}">Copy to agents</button>
+ <button data-multi-copy="${id}">${copyLabel}</button>
  ${row.diverged ? `<button data-sync="${id}">Sync copies…</button>` : ''}
  <button id="export-package">Export package…</button>
  <button class="archive-action" data-remove="${id}">Archive skill…</button></div></details>`;
@@ -217,10 +218,10 @@ function detail(s, rows) {
  ${
    s.error
      ? `<p class="form-error">${esc(s.error)}</p>`
-     : `<label class="use-agent">Use with ${symbol(agent)}<select id="use-agent">${agents.map((h) => `<option value="${h}" ${agent === h ? 'selected' : ''}>${esc(harnessLabel(h))}</option>`).join('')}</select></label>
+     : `<label class="use-agent">${personalSnapshot ? 'Prompt for' : 'Use with'} ${symbol(agent)}<select id="use-agent">${agents.map((h) => `<option value="${h}" ${agent === h ? 'selected' : ''}>${esc(harnessLabel(h))}</option>`).join('')}</select></label>
  <div class="command"><pre id="exact-command">${esc(cmd)}</pre><button class="button primary" data-copy="${id}" data-agent="${agent}">${symbol('copy')} ${template?.includes('{{') ? 'Fill in prompt' : 'Copy prompt'}</button></div>`
  }
- <section class="desk-block"><div class="block-title"><h2>Installed copies</h2>${state ? `<span class="signal">ⓘ &nbsp;${state}</span>` : ''}</div>
+ <section class="desk-block"><div class="block-title"><h2>${personalSnapshot ? 'Preview copies' : 'Installed copies'}</h2>${state ? `<span class="signal">ⓘ &nbsp;${state}</span>` : ''}</div>
  ${rows
    .map(
      (r) => `<div class="copy-line">
@@ -229,7 +230,7 @@ function detail(s, rows) {
  </div>`,
    )
    .join('')}
- ${rows.length > 1 ? `<button class="desk-link" id="compare-selected" data-compare-copies="${id}">Compare copies →</button>` : `<button class="desk-link" data-multi-copy="${id}">Copy to agents →</button>`}
+ ${rows.length > 1 ? `<button class="desk-link" id="compare-selected" data-compare-copies="${id}">Compare copies →</button>` : `<button class="desk-link" data-multi-copy="${id}">${copyLabel} →</button>`}
  </section>
  <section class="desk-block instructions"><h2>Instructions</h2><p id="intro">${esc(s.invocationLabel)}</p>${list(s.notice)}<button class="desk-link" data-panel="Files">Open SKILL.md →</button></section>
  ${
@@ -309,6 +310,12 @@ function gettingStarted() {
   if (project?.available === false)
     return '<div class="offline-note"><h2>Reconnect your project</h2><p>Choose the new repository path to keep this project’s notes and settings. Your personal library is still available.</p></div>';
   if (manageData.installed.some(scopeMatches) || !lastManage || !lastCatalog) return '';
+  if (personalSnapshot)
+    return `<section class="welcome">
+    <div class="desk-bar"><span>Personal preview</span></div>
+    <div class="desk-hero"><div><h1>Try a local import</h1>
+    <p>Paste Markdown or choose a SKILL.md file. Review the instructions and destination before adding it to this preview.</p></div>${SkillArt.svg('files', false, true)}</div>
+    <div class="desk-block"><h2>Changes stay here</h2><p>Try editing instructions, changing artwork or archiving a skill. Your original folders stay untouched.</p></div></section>`;
   const agent = exampleAgent();
   return `<section class="welcome">
    <div class="desk-bar"><span>Local example</span></div>
@@ -326,6 +333,10 @@ function emptyLibrary() {
   const filteredOut = !empty && !offline;
   if (!lastManage || !lastCatalog)
     return '<p role="status" class="desk-empty">Reading your library…</p>';
+  if (personalSnapshot && empty && !offline)
+    return `<div class="desk-empty library-empty">${SkillArt.svg('other')}<h2>No skills in this workspace</h2>
+      <p>${projectData.length ? 'Switch workspaces or import a skill into this preview.' : 'Import a skill to explore your local copy.'}</p>
+      <button class="button" id="first-import">Import skill</button></div>`;
   return `<div class="desk-empty library-empty">${SkillArt.svg('other')}<h2>${offline ? 'Project unavailable' : empty ? 'Your library starts here' : view === 'saved' && !saved.length ? 'No saved skills' : 'No matching skills'}</h2>
  <p>${offline ? 'Reconnect this project to see its skills.' : empty ? 'Import your first skill or preview an example on this computer.' : 'Clear the filters or search for another name.'}</p>
  ${offline ? '<button class="button" id="reconnect-project" data-maint-page="projects">Reconnect project</button>' : filteredOut ? '<button class="button" id="all-skills">Show all skills</button>' : '<button class="button" id="first-import">Import skill</button><button class="desk-link" id="example-skill">Preview example</button>'}</div>`;

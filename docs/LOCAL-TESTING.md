@@ -13,7 +13,7 @@ The unit suite uses disposable libraries and fake provider responses. It checks 
 ## Portable desktop preview
 
 Include `[preview]` in a draft pull request title when opening it or pushing a new commit.
-After the regular installer checks, Desktop installers builds separate unsigned
+After the regular installer checks, Desktop installers builds separate
 `preview-windows`, `preview-macos` and `preview-linux` artifacts. Extract both the
 Actions download and the ZIP inside. Open Skill-Desk Preview on macOS or launch
 `Skill-Desk-Preview` beside `skilldesk-preview-service` on Windows or Linux. Linux needs
@@ -26,6 +26,51 @@ disables agent CLIs and app updates and blocks connecting projects, relocating
 libraries and restoring backups. User-requested network operations such as
 GitHub imports remain available. Use only sample data for testing.
 The ordinary `installer-*` artifacts use the normal application ID and data.
+
+## Personal desktop preview
+
+For a personal test build, include `[personal-preview]` in the draft pull request
+title. Desktop installers produces `personal-windows`, `personal-macos-arm64`
+and `personal-macos-x64` ZIPs. These are separate from the sample preview and
+the ordinary installers. Extract the outer Actions ZIP and its inner archive.
+Open **Skill-Desk Personal Preview.app** on a Mac or **Skill-Desk-Personal.exe**
+on Windows. Keep **skilldesk-personal-service.exe** beside the Windows executable.
+The packaged files contain code and bundled assets only. Your own skills enter
+the preview on your machine when you first open it.
+
+These are development builds without a verified publisher. Mac previews use an
+ad hoc signature for bundle integrity. No Developer ID or notarization is used.
+Packaging checks the helper and the full app with strict code verification
+before and after ZIP extraction. The personal preview also opens through
+Launch Services with disposable data and tests transfers from the bundled helper.
+These tests cannot reproduce the trust policy on a Mac receiving a download.
+If macOS reports a damaged copy, stop and check the archive version and digest.
+Keep system protections enabled. For a local build from reviewed source, follow
+the [build prerequisites](BUILD-YOUR-OWN.md) and use the preview command below.
+
+The preview makes a one-time local working copy in
+`~/.skill-desk-personal-preview`. It reads the ordinary personal skill folders,
+including agent-specific locations, and uses the local project's registration
+list to copy only project skill libraries. A configured `SKILL_DESK_ROOT`
+replaces default personal discovery, just as it does in the regular app. Real
+project paths, preferences, recovery records, login state and conversation
+history are never loaded as preview state. The preview disables agent calls,
+app updates, project connections, relocation and backup restore. Review your
+files before any explicit network transfer. See [Nearby sharing](NEARBY-SHARING.md).
+
+Use **Snapshot summary** to check coverage. Top-level linked skills are copied
+as ordinary directories. Internal links, junctions, hard links, caches and
+common credential file names are excluded. The copy limits are 500 skills,
+10,000 files, 100 MB total, 30 MB per skill and 10 MB per file. A skipped
+directory tree counts as one omission. Closing and reopening keeps your
+preview edits. To make a fresh snapshot, quit the preview and rename only
+its profile folder. Keep the previous folder if you want its edits.
+
+With dependencies installed, `python scripts/pack_preview.py --personal` builds
+this variant. `python scripts/smoke_personal.py` exercises an approved transfer
+to two independent recipients on loopback using temporary homes. Both checks
+create their own synthetic data and verify the originals stay unchanged.
+The offline QR reader and generator use the pinned `qr` package from `npm ci`.
 
 ## Browser checks
 

@@ -322,6 +322,7 @@ document.addEventListener('submit', async (e) => {
   }
 });
 window.addEventListener('DOMContentLoaded', async () => {
+  if (personalSnapshot) return;
   try {
     const [prefs, release] = await Promise.all([api('/api/preferences'), api('/api/release')]);
     if (prefs.whatsNew !== release.version) {

@@ -587,6 +587,13 @@ document.addEventListener('input', (e) => {
 });
 
 function projectForm() {
+  if (personalSnapshot) {
+    showDialog(
+      dialogHeader('Projects in this preview') +
+        '<p>This local copy includes available projects registered when the preview was created. Open the regular app to connect another project.</p>',
+    );
+    return;
+  }
   showDialog(
     dialogHeader('Bring a project into Skill-Desk') +
       `<p>Choose an existing local Git repository. Its skills stay with the project, separate from your personal libraries.</p><form id="project-form"><label for="project-name">Project name</label><input id="project-name" maxlength="80" placeholder="e.g. Customer portal"><label for="project-path">Local repository path</label><input id="project-path" required placeholder="/path/to/your/repository" autocomplete="off"><p class="manage-note">Use the repository root containing .git. Onboarding only remembers this location. Skill files are added after you review an installation.</p><p id="form-message" role="alert"></p><button class="button primary">Add project</button></form>`,
@@ -595,7 +602,7 @@ function projectForm() {
 function projectList() {
   showDialog(
     dialogHeader('Your projects') +
-      `<p>Removing a project from this list leaves its repository and installed skills untouched.</p>${projectData.map((p) => `<article class="project-entry"><div><strong>${esc(p.name)}</strong><p class="source-path">${esc(p.path)}</p><small>${p.available ? 'Connected' : 'Unavailable. Reconnect to keep your project notes.'}</small></div>${p.available ? '' : `<button class="button" data-maint-page="projects" data-reconnect-id="${esc(p.id)}">Reconnect project</button>`}<button class="button" data-forget-project="${p.id}">Remove from list</button></article>`).join('') || '<p>No projects yet.</p>'}<button class="button primary" id="onboard-project">Add project</button><p id="form-message" role="alert"></p>`,
+      `<p>Removing a project from this list leaves its repository and installed skills untouched.</p>${projectData.map((p) => `<article class="project-entry"><div><strong>${esc(p.name)}</strong><p class="source-path">${esc(p.path)}</p><small>${p.available ? (personalSnapshot ? 'Local copy' : 'Connected') : 'Unavailable. Reconnect to keep your project notes.'}</small></div>${p.available ? '' : `<button class="button" data-maint-page="projects" data-reconnect-id="${esc(p.id)}">Reconnect project</button>`}<button class="button" data-forget-project="${p.id}">Remove from list</button></article>`).join('') || '<p>No projects yet.</p>'}<button class="button primary" id="onboard-project">Add project</button><p id="form-message" role="alert"></p>`,
   );
 }
 document.addEventListener('submit', async (e) => {
@@ -667,9 +674,18 @@ function showFirstSteps(draft, names) {
         `${prefix}${name}${target === 'opencode' ? ' skill.' : ''} Help me apply this skill to one relevant task in my current project. Start by identifying a suitable task and proposing the first step.`,
     };
   });
+  const intro = personalSnapshot
+    ? 'This installation stays in the local preview. Your agents cannot see these copies. You can still try preparing a starter prompt.'
+    : `Open ${agent}${draft.project ? ' in ' + esc(draft.project.name) : ' in your project'} and start a new session so it can discover the installed skills. Copy a starter below and adapt it to your task.`;
   showDialog(
-    dialogHeader(draft.recommendationName ? 'Skill installed' : 'Put your new skills to work') +
-      `<p>Open ${agent}${draft.project ? ' in ' + esc(draft.project.name) : ' in your project'} and start a new session so it can discover the installed skills. Copy a starter below and adapt it to your task.</p>${rows.map((r, i) => `<article class="first-step"><h3>${esc(displaySkillName(r.name))}</h3><pre class="starter-prompt">${esc(r.prompt)}</pre><button class="button" data-first-step="${i}">Copy first step</button></article>`).join('')}<p class="manage-note">These prompts are suggestions. Nothing runs until you send one to your agent.</p>`,
+    dialogHeader(
+      personalSnapshot
+        ? 'Installed in preview'
+        : draft.recommendationName
+          ? 'Skill installed'
+          : 'Put your new skills to work',
+    ) +
+      `<p>${intro}</p>${rows.map((r, i) => `<article class="first-step"><h3>${esc(displaySkillName(r.name))}</h3><pre class="starter-prompt">${esc(r.prompt)}</pre><button class="button" data-first-step="${i}">Copy first step</button></article>`).join('')}<p class="manage-note">These prompts are suggestions. Nothing runs until you send one to your agent.</p>`,
   );
   document.querySelectorAll('[data-first-step]').forEach(
     (b) =>

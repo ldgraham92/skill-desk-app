@@ -9,7 +9,9 @@ function paintDescriptions() {
   box.dataset.state = signature;
   box.innerHTML = s.enabled
     ? `<h3>AI descriptions</h3><p>Each description sends skill documents to your selected agent and uses its allowance. Existing descriptions stay available.</p><label class="checkbox-label"><input type="checkbox" id="auto-descriptions" ${s.automatic ? 'checked' : ''}>Write descriptions for new skills automatically</label><p role="status">${s.total ? s.done + ' of ' + s.total + ' processed' : ''} ${s.paused ? 'Paused' : ''}</p><div class="manage-actions">${s.running ? '<button class="button" data-author="pause">Pause</button><button class="button" data-author="cancel">Cancel</button>' : `<button class="button" data-author="start" ${s.missing ? '' : 'disabled'}>Write descriptions for ${s.missing} skills</button>`}</div>`
-    : '<p>AI descriptions are disabled by --no-author.</p>';
+    : window.skillDeskMode === 'preview'
+      ? '<p>AI descriptions are off while agents are disconnected.</p>'
+      : '<p>AI descriptions are disabled by --no-author.</p>';
 }
 document.addEventListener('click', async (e) => {
   const action =

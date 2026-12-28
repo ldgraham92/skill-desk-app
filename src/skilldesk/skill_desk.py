@@ -12,6 +12,7 @@ import re
 import shutil
 import secrets
 from .nearby import Nearby
+from . import preview_profile
 from .management import Manager, fingerprint, metadata, skill_document
 from .durable_state import atomic_json
 from .descriptions import Descriptions
@@ -46,14 +47,16 @@ WEB_ASSETS = {
        for name in ('library.js', 'sync.js', 'exit.js', 'manage.js', 'manage.css', 'workspace.js', 'onboarding.js',
                     'experience.js', 'workbench.js', 'maintenance.js', 'desk-store.js',
                     'artwork.js', 'artwork.css', 'gallery.js', 'gallery.css', 'desk.js', 'desk.css', 'comparison.css', 'quick.js', 'quick.css',
-                    'insights.js', 'insights.css')},
+                    'insights.js', 'insights.css', 'nearby-qr.js')},
+    '/qr/index.js': ('index.js', 'text/javascript'),
+    '/qr/decode.js': ('decode.js', 'text/javascript'),
 }
 
 
 def web_asset(route):
     # The request selects a constant filename; it never becomes a path segment.
     relative, mime = WEB_ASSETS[route]
-    root = (PROJECT/'web').resolve()
+    root = (PROJECT/'node_modules/qr' if route.startswith('/qr/') else PROJECT/'web').resolve()
     file = (root/relative).resolve()
     if not file.is_relative_to(root):
         raise OSError('Bundled asset is outside the web directory')
@@ -322,7 +325,7 @@ def live_html(token="", saved=None, theme="dark", nonce=None):
             not getattr(sys, 'frozen', False) else 'local')
     values = dict(skillDeskSaved=saved or [],
                   skillDeskTheme=theme if theme in ('dark', 'light') else 'dark',
-                  skillDeskMode=mode, skillDeskToken=token)
+                  skillDeskMode=mode, skillDeskSnapshot=preview_profile.snapshot, skillDeskToken=token)
     config = ''.join('window.' + key + '=' + json.dumps(value).replace('<', '\\u003c') + ';'
                      for key, value in values.items())
     page = page.replace('<!-- app-config -->', '<script>' + config + '</script>')
@@ -1011,6 +1014,8 @@ def main():
     parser.add_argument('--no-author', action='store_true', default=os.environ.get('SKILL_DESK_NO_AUTHOR') == '1', help='Scan only, without calling Codex')
     parser.add_argument('--limit', type=int, help='Maximum descriptions for a one-shot sync')
     args = parser.parse_args()
+    if os.environ.get('SKILL_DESK_PREVIEW') == '1' and (args.root or args.library or args.provider):
+        parser.error('Preview locations and agents are fixed.')
     if args.desktop:
         def stop_children():
             import psutil

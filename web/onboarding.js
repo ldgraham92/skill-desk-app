@@ -101,6 +101,7 @@ tourLauncher.textContent = 'Getting started';
 tourLauncher.onclick = openWalkthrough;
 document.querySelector('.sidebar footer').before(tourLauncher);
 window.addEventListener('DOMContentLoaded', async () => {
+  if (personalSnapshot) return;
   try {
     const preferences = await api('/api/preferences');
     if (
