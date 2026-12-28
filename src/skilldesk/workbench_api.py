@@ -105,6 +105,7 @@ class Workbench:
             'duplicates': self._duplicates,
             'collections': self._collections,
             'quality': self._quality,
+            'installed-files': self._installed_files,
             'edit-installed': self._edit_installed,
             'provenance': self._provenance,
             'pin': self._pin,
@@ -176,6 +177,10 @@ class Workbench:
 
     def _collections(self, data):
         return self.library.collection_coverage(self.entries())
+
+    def _installed_files(self, data):
+        from .installed_files import preview
+        return preview(self.entry(data.get('id')), data.get('path'))
 
     def _edit_installed(self, data):
         from .agents import native_agent

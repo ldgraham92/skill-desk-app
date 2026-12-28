@@ -3,13 +3,13 @@ const walkthroughSteps = [
   {
     image: 'library',
     title: 'A home for your skills',
-    text: 'Manage skills brings your installed skills, collections, and recommendations together. Open a skill for details, or use its menu for occasional actions.',
-    alt: 'Manage skills with a readable installed skills list and Installed, Discover, and For you tabs.',
+    text: 'Choose a skill to see its prompt and installed copies. Use Files for supporting documents, or Manage copies to select several folders at once.',
+    alt: 'Library with search, illustrated skill list, agent picker and copy details.',
   },
   {
     image: 'projects',
     title: 'Keep each project’s skills together',
-    text: 'Add an existing local repository, then choose it in Working in. Select the destination agent for that project. Personal libraries remain available in the same dropdown.',
+    text: 'Add an existing local repository, then choose it above Library. Select the destination agent for that project. Personal libraries remain available in the same dropdown.',
     alt: 'Project destination selector showing an onboarded repository and the agent selection.',
   },
   {

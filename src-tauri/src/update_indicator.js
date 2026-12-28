@@ -12,7 +12,8 @@
     updates.className = 'button';
     updates.textContent = 'Updates';
     updates.onclick = openUpdates;
-    bar.append(updates);
+    const tools = document.querySelector('#desk-tools');
+    (tools || bar).append(updates);
   }
   const sidebar = document.querySelector('.sidebar');
   if (!sidebar) return;

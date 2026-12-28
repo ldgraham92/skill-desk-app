@@ -62,7 +62,7 @@ function refreshView(draw) {
       key: selector(el),
       focused: el === active,
       open: el.open,
-      value: el.value,
+      value: el.id === 'use-agent' ? undefined : el.value,
       checked: el.checked,
       top: el.scrollTop,
       left: el.scrollLeft,
@@ -83,7 +83,7 @@ function refreshView(draw) {
   }
   scrollTo(x, y);
 }
-document.querySelector('.subtitle').textContent = 'YOUR SKILL LIBRARY';
+
 async function syncCatalog() {
   try {
     const response = await fetch('/api/skills', { cache: 'no-store' });
@@ -100,7 +100,13 @@ async function syncCatalog() {
     }
     const footer = document.querySelector('.sidebar footer');
     const wasOpen = footer.querySelector('details')?.open;
-    footer.textContent = data.status;
+    footer.textContent = data.scannedAt
+      ? 'Scanned ' +
+        new Date(data.scannedAt * 1000).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : data.status;
     if (data.errors.length) {
       const details = document.createElement('details');
       const summary = document.createElement('summary');

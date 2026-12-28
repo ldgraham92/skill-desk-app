@@ -16,20 +16,8 @@ let manageData = { installed: [], archived: [] },
   activeJob = null,
   manageFilter = 'All',
   lastManage = '';
-const manageNav = document.createElement('button');
-manageNav.dataset.view = 'manage';
-manageNav.innerHTML =
-  '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M7 4v6M4 17h16M16 14v6"/></svg>Manage skills';
-$('#mainnav').append(manageNav);
-const originalRender = render;
-render = function () {
-  if (view === 'manage') {
-    renderManage();
-    renderProviderControls();
-  } else originalRender();
-};
 function renderManage() {
-  if (typeof renderManageWorkspace === 'function') renderManageWorkspace();
+  render();
 }
 let dialogReturnFocus = null;
 const formDrafts = {};
@@ -98,7 +86,7 @@ modal.addEventListener('close', () => {
   const focusId =
     dialogReturnFocus?.id ||
     dialogReturnFocus?.closest('.library-row')?.querySelector('.library-name')?.id;
-  if (view === 'manage') renderManage();
+  if (view === 'manage') refreshView(renderManage);
   let target = dialogReturnFocus?.isConnected
     ? dialogReturnFocus
     : focusId
@@ -182,8 +170,8 @@ async function loadManage(background = false) {
     const signature = JSON.stringify(next);
     manageData = next;
     if (signature !== lastManage && typeof installedWorkspace === 'function') searchKey = '';
-    if (view === 'manage' && !modal.open && signature !== lastManage) {
-      if (manageTab === 'installed') refreshView(renderManage);
+    if (!modal.open && signature !== lastManage) {
+      if (view !== 'manage' || manageTab === 'installed') refreshView(renderManage);
       else if (!background) renderManage();
     }
     if (!modal.open) lastManage = signature;
@@ -720,7 +708,7 @@ document.addEventListener('click', async (e) => {
       const s = manageData.installed.find((x) => x.id === b.dataset.remove);
       showDialog(
         dialogHeader('Remove ' + esc(s.name) + '?') +
-          `<p>This archives the copy at ${esc(s.location)} for later restoration.${s.linked ? ' Only the link is moved; its target folder is preserved.' : ''}</p><p id="form-message" role="status"></p><button class="button primary" id="confirm-remove">Remove and archive</button>`,
+          `<p>This archives the copy at ${esc(s.location)} for later restoration.${s.linked ? ' Only the link is moved; its target folder is preserved.' : ''}</p><p id="form-message" role="status"></p><button class="button primary" id="confirm-remove">Archive skill</button>`,
       );
       $('#confirm-remove').onclick = async () => {
         try {
@@ -750,7 +738,7 @@ document.addEventListener('click', async (e) => {
 loadManage();
 
 window.addEventListener('skilldesk-change', () => {
-  if (view === 'manage') loadManage(true);
+  loadManage(true);
 });
 window.addEventListener('DOMContentLoaded', () => {
   try {
@@ -810,66 +798,13 @@ function agentOptions(selected) {
     )
     .join('');
 }
-const harnessSelect = document.createElement('select');
-harnessSelect.id = 'skill-harness';
-harnessSelect.setAttribute('aria-label', 'Skill provider');
-harnessSelect.innerHTML =
-  '<option value="all">All providers</option><option value="codex">Codex</option><option value="claude">Claude Code</option><option value="opencode">OpenCode</option><option value="cursor">Cursor</option>';
-harnessSelect.value = harnessFilter;
-$('.topbar [data-theme-toggle]').before(harnessSelect);
 const matchesHarness = (s) =>
   harnessFilter === 'all' || (s.harnesses || []).includes(harnessFilter);
-const originalFiltered = filtered;
-filtered = function () {
-  return originalFiltered().filter(matchesHarness);
-};
-const originalDetail = detail;
 function harnessBadges(s) {
   return (s.harnesses || [])
-    .map((h) => `<span class="tag" data-harness="${h}">${harnessLabel(h)}</span>`)
+    .map((h) => `<span class="tag" data-harness="${esc(h)}">${esc(harnessLabel(h))}</span>`)
     .join('');
 }
-function harnessActions(s) {
-  const missing = ['codex', 'claude', 'opencode', 'cursor'].filter(
-    (h) => !(s.installedHarnesses || s.harnesses || []).includes(h),
-  );
-  return `<div class="harness-actions">${harnessBadges(s)}${missing.map((h) => `<button class="button" data-copy-harness="${h}" data-copy-skill="${esc(s.id)}">Install in ${harnessLabel(h)}</button>`).join('')}</div>`;
-}
-detail = function (s) {
-  const display = {
-    ...s,
-    invocationText: (s.invocationText || '')
-      .replaceAll('$' + skillName(s), skillInvocation(s))
-      .replaceAll('/' + skillName(s), skillInvocation(s))
-      .replaceAll(
-        promptProvider(s) === 'claude' ? 'Codex' : 'Claude',
-        harnessLabel(promptProvider(s)),
-      ),
-  };
-  return originalDetail(display)
-    .replace(`<h1>${esc(s.id)}</h1>`, `<h1>${esc(s.name || s.title)}</h1>`)
-    .replace('<div class="columns">', harnessActions(s) + '<div class="columns">')
-    .replace('Try this in Codex', 'Try this in ' + harnessLabel(promptProvider(s)));
-};
-const renderWithManagement = render;
-render = function () {
-  renderWithManagement();
-  document.querySelectorAll('.skill-row').forEach((el) => {
-    const s = skills.find((x) => x.id === el.dataset.skill);
-    if (!s) return;
-    el.querySelector('.row-name').textContent = s.name || s.title;
-    if (harnessFilter === 'all')
-      el.querySelector('.row-meta').insertAdjacentHTML('beforeend', '<br>' + harnessBadges(s));
-  });
-};
-harnessSelect.addEventListener('change', () => {
-  harnessFilter = harnessSelect.value;
-  try {
-    localStorage.setItem('skill-desk-harness', harnessFilter);
-  } catch {}
-  if (view === 'overview') view = 'all';
-  render();
-});
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-copy-harness]');
   if (!b) return;
@@ -890,7 +825,6 @@ document.addEventListener('click', async (e) => {
     b.disabled = false;
   }
 });
-render();
 
 // The desktop service uses a new port after restarting; save appearance with the library.
 let themeSave = Promise.resolve();
@@ -902,10 +836,10 @@ window.skillDeskSaveTheme = (value) => {
 
 // Portable packages contain only explicitly selected skill folders.
 function exportPackageForm() {
-  const rows = skills.filter(matchesHarness);
+  const rows = skills.filter((s) => scopeMatches(s) && matchesHarness(s));
   showDialog(
     dialogHeader('Export skills package') +
-      `<p>Select skills to move to another device. Full folders are included. Review private text and supporting files before sharing; credentials and app state are not part of the package metadata.</p><div class="manage-actions"><button class="button" id="package-select-all">Select all shown</button><button class="button" id="package-select-none">Clear selection</button></div><div class="package-list">${rows.map((s) => `<label class="checkbox-label"><input type="checkbox" name="package-skill" value="${esc(s.id)}"> ${esc(s.name || s.id)} ${harnessBadges(s)}</label>`).join('') || '<p>No skills for this provider.</p>'}</div><p id="form-message" role="status"></p><button class="button primary" id="prepare-export">Review package</button>`,
+      `<p>Select skills to move to another device. Full folders are included. Review private text and supporting files before sharing; credentials and app state are not part of the package metadata.</p><div class="manage-actions"><button class="button" id="package-select-all">Select all shown</button><button class="button" id="package-select-none">Clear selection</button></div><div class="package-list">${rows.map((s) => `<label class="checkbox-label"><input type="checkbox" name="package-skill" value="${esc(s.id)}" ${s.id === selected ? 'checked' : ''}> ${esc(s.name || s.id)} ${harnessBadges(s)} <small>${esc(s.library)}</small></label>`).join('') || '<p>No skills for this provider.</p>'}</div><p id="form-message" role="status"></p><button class="button primary" id="prepare-export">Review package</button>`,
   );
 }
 function importPackageForm() {
