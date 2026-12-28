@@ -4,6 +4,7 @@ from itertools import islice
 import os
 from pathlib import Path
 import stat
+from .agents import in_claude_sync
 
 
 # Do not import service modules here. Some initialize paths from the environment.
@@ -21,6 +22,7 @@ class CopyBudget:
     files: int = 0
     bytes: int = 0
     entries: int = 0
+    read_failed: bool = False
 
 
 _EXCLUDED = {
@@ -130,7 +132,9 @@ def _copy_skill(folder, target, budget):
         try:
             remaining = 4_000 - (budget.entries - first_entry)
             names, truncated = _names(source, budget, remaining, skip_entrypoint=depth == 0)
-        except _ERRORS:
+        except _ERRORS as error:
+            if isinstance(error, OSError):
+                budget.read_failed = True
             omitted += 1
             continue
         omitted += int(truncated)
@@ -150,17 +154,21 @@ def _copy_skill(folder, target, budget):
                 else:
                     remaining = budget.max_skill_bytes - (budget.bytes - first_byte)
                     _copy_file(path, destination/name, budget, remaining)
-            except _ERRORS:
+            except _ERRORS as error:
+                if isinstance(error, OSError):
+                    budget.read_failed = True
                 omitted += 1
     return omitted
 
 
-def copy_library(source: Path, destination: Path, budget: CopyBudget) -> dict:
+def copy_library(source: Path, destination: Path, budget: CopyBudget, *, synced=False) -> dict:
     """Copy immediate skill folders, counting omitted subtrees as single items."""
     counts = dict(copied=0, skipped=0, omitted=0, unavailable=0)
     profile = budget.profile.resolve()
     try:
         root = source.resolve()
+        if synced and root != source:
+            raise ValueError('Claude sync directory changed during refresh.')
     except _ERRORS:
         root = None
     if root and (profile.is_relative_to(root) or root.is_relative_to(profile)):
@@ -172,6 +180,8 @@ def copy_library(source: Path, destination: Path, budget: CopyBudget) -> dict:
     try:
         names, truncated = _names(root, budget, budget.max_entries)
     except FileNotFoundError:
+        if synced:
+            counts['unavailable'] = 1
         return counts
     except _ERRORS:
         counts['unavailable'] = 1
@@ -182,7 +192,15 @@ def copy_library(source: Path, destination: Path, budget: CopyBudget) -> dict:
             continue
         try:
             # Resolve the top-level alias once. Nothing below it may be linked.
+            if synced:
+                _ordinary(root/name)
             folder = (root/name).resolve(strict=True)
+            if synced and folder != root/name:
+                raise ValueError('Claude sync directory changed during refresh.')
+            if not synced and (in_claude_sync(folder)
+                               or (folder != root/name and in_claude_sync(root/name))):
+                # Never materialize a writable alias to a Claude-managed copy.
+                continue
             if not folder.is_dir():
                 continue
             if folder.is_relative_to(profile) or profile.is_relative_to(folder) or root.is_relative_to(folder):
@@ -197,6 +215,8 @@ def copy_library(source: Path, destination: Path, budget: CopyBudget) -> dict:
                 continue
             counts['omitted'] += _copy_skill(folder, target/name, budget)
             counts['copied'] += 1
-        except _ERRORS:
+        except _ERRORS as error:
+            if isinstance(error, OSError):
+                budget.read_failed = True
             counts['skipped'] += 1
     return counts

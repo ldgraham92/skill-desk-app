@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Read global skills, author cached guidance with Codex, and serve Skill-Desk."""
-from .agents import LABELS as AGENT_LABELS, personal_root, native_agent, compatible_agents
+from .agents import LABELS as AGENT_LABELS, personal_root, native_agent, compatible_agents, claude_synced_folders, in_claude_sync
 import argparse
 import sys
 from .platform_support import cache_dir, lock_file
@@ -45,7 +45,7 @@ WEB_ASSETS = {
        for name in ('library', 'projects', 'discover', 'recommendations', 'first-step')},
     **{'/'+name: (name, 'text/css' if name.endswith('.css') else 'text/javascript')
        for name in ('library.js', 'sync.js', 'exit.js', 'manage.js', 'manage.css', 'workspace.js', 'onboarding.js',
-                    'experience.js', 'workbench.js', 'maintenance.js', 'desk-store.js',
+                    'experience.js', 'workbench.js', 'maintenance.js', 'claude.js', 'desk-store.js',
                     'artwork.js', 'artwork.css', 'gallery.js', 'gallery.css', 'desk.js', 'desk.css', 'comparison.css', 'quick.js', 'quick.css',
                     'insights.js', 'insights.css', 'nearby-qr.js')},
     '/qr/index.js': ('index.js', 'text/javascript'),
@@ -93,6 +93,11 @@ def discovery_roots(home=None):
                   Path(os.environ.get('CODEX_HOME') or home/'.codex')/'skills',
                   Path(os.environ.get('CLAUDE_CONFIG_DIR') or home/'.claude')/'skills', personal_root('opencode',home), personal_root('cursor',home)]
     return list(dict.fromkeys(p.expanduser().resolve() for p in candidates))
+
+
+def codex_roots():
+    # Deduplicating all personal roots can shift Claude into the second slot.
+    return list(dict.fromkeys([(Path.home()/'.agents/skills').resolve(), personal_root('codex')]))
 
 
 def author_documents(folder):
@@ -145,11 +150,16 @@ def scan(root, only=None):
     result, errors = [], []
     if not root.is_dir():
         return [], [f'Skills directory unavailable: {root}']
-    for folder in ([only] if only else sorted(root.iterdir())):
+    folders = [only] if only else [*sorted(root.iterdir()), *claude_synced_folders(root)]
+    for folder in folders:
+        if folder.parent == root and folder.name.casefold() == 'synced' and in_claude_sync(folder):
+            continue
         if folder.name.startswith('.') or not (folder / 'SKILL.md').is_file():
             continue
+        synced = folder.parent != root and only is None
         try:
             real = folder.resolve(strict=True)
+            synced = synced or in_claude_sync(real)
             instructions = (real/'SKILL.md').resolve(strict=True)
             if not instructions.is_relative_to(real):
                 errors.append(f'{folder.name}: SKILL.md points outside its skill folder')
@@ -178,6 +188,9 @@ def scan(root, only=None):
             result.append(dict(id=folder.name, name=folder.name, summary='Needs attention',
                                explicit=True, error=str(e), notes=[str(e)], folder=str(folder),
                                docs={}, digest='invalid'))
+        if synced:
+            canonical = folder.resolve()
+            result[-1].update(readOnly=True, id=library_prefix(canonical.parent)+canonical.name)
     return result, errors
 
 
@@ -233,17 +246,18 @@ class Catalog:
                 errors.extend(failures)
                 for skill in found:
                     canonical = str(Path(skill['folder']).resolve())
-                    harnesses = compatible_agents(root)
+                    synced = skill.get('readOnly', False)
+                    harnesses = ['claude'] if synced else compatible_agents(root)
                     if canonical in seen:
                         seen[canonical]['harnesses'] = sorted(set(seen[canonical]['harnesses']) | set(harnesses))
                         continue
                     skill['harnesses'] = harnesses
                     seen[canonical] = skill
                     skill['library'] = str(root)
-                    skill['managed'] = root == self.root
+                    skill['managed'] = root == self.root and not synced
                     claude_config = os.environ.get('CLAUDE_CONFIG_DIR')
-                    skill['claude'] = '.claude' in root.parts or bool(claude_config and root == Path(claude_config).expanduser().resolve()/'skills')
-                    if root != self.root:
+                    skill['claude'] = synced or '.claude' in root.parts or bool(claude_config and root == Path(claude_config).expanduser().resolve()/'skills')
+                    if root != self.root and not synced:
                         skill['id'] = library_prefix(root) + skill['id']
                     skills.append(skill)
             availability = {}
@@ -272,10 +286,12 @@ class Catalog:
                            adaptation='Read from ' + s['folder'], sourceUrl='/instructions/' + s['id'],
                            localUrl='/instructions/' + s['id'], invocationLabel='Explicit request' if s['explicit'] else 'Automatic or explicit',
                            invocationText='Request this skill directly.' if s['explicit'] else 'Codex may select this skill when relevant; you can also request it directly.')
+                if s.get('readOnly'):
+                    row.update(readOnly=True, source='Claude synced')
                 if s.get('error'):
                     row.update(error=s['error'], notice=[])
                 elif guidance: row.update(guidance)
-                else: pending.append((s, key))
+                elif not s.get('readOnly'): pending.append((s, key))
                 row['notice'] = s['notes'] + row['notice']
                 if s['claude']:
                     row['prompt'] = row['prompt'].replace('$'+s['name'], '/'+s['name'])
@@ -538,12 +554,30 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
 
     def post_preview_package(action, payload):
         if manager.busy or len(manager.drafts) >= 20: raise ValueError('Finish the current job or discard previews first.')
+        if action == 'claude-preview':
+            from .claude_exports import claude_package
+            package = claude_package(payload.get('files'))
+            if 'refresh' in payload:
+                item = workbench.entry(payload['refresh'])
+                folder = Path(item['folder'])
+                if item.get('readOnly') or folder.parent not in workbench.registered_roots():
+                    raise ValueError('Only an editable imported copy can be updated from an export.')
+                staged = import_package(manager, package, folder.parent, [folder.parent])
+                try:
+                    if len(staged['candidates']) != 1:
+                        raise ValueError('Choose a single export for this skill.')
+                    selected = manager.drafts[staged['draft']]['paths']['0']
+                    return manager.upstream.check_export(
+                        folder, selected, markdown_only=payload['files'][0]['name'].casefold().endswith('.md'))
+                finally:
+                    manager.discard(staged)
+            payload = dict(payload, data=package['data'])
         target = payload.get('target', 'shared')
         if target not in {'shared', *AGENT_LABELS}: raise ValueError('Choose an installation provider.')
         target_root = manager.root if target == 'shared' else personal_root(target)
         project = projects.get(payload['project']) if payload.get('project') else None
         if project: target_root = project_destination(project['path'],target)
-        conflict_roots = [target_root] if project else discovery_roots()[:2] if target=='codex' else [target_root]
+        conflict_roots = codex_roots() if not project and target == 'codex' else [target_root]
         if action == 'nearby-preview':
             import base64
             received = manager.nearby.current().received
@@ -556,6 +590,21 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
             from .folder_import import folder_package
             payload = folder_package(payload['folder'])
         result = import_package(manager, payload, target_root, conflict_roots, selected_names=payload.get('names') if action == 'collection-preview' else None)
+        if action == 'claude-preview':
+            import uuid
+            draft = manager.drafts[result['draft']]
+            draft['source'] = result['source'] = 'Claude export'
+            draft['upstream'], draft['baselines'] = {}, {}
+            try:
+                for candidate in result['candidates']:
+                    key = candidate['candidate']
+                    baseline = Path(manager.temporary.name)/('baseline-'+uuid.uuid4().hex)
+                    draft['baselines'][key] = baseline
+                    shutil.copytree(draft['paths'][key],baseline)
+                    draft['upstream'][key] = dict(type='claude-export',commit=candidate['treeDigest'])
+            except Exception:
+                manager.discard(result)
+                raise
         if action == 'collection-preview':
             manager.drafts[result['draft']]['source'] = result['source'] = collection['source']
         if action == 'nearby-preview': manager.nearby.stop()
@@ -630,10 +679,9 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
         if not row or not file: raise ValueError('Skill no longer available. Refresh and retry.')
         project = projects.get(payload['project']) if payload.get('project') else None
         if not project and target in row['installedHarnesses']: raise ValueError('A skill with this name is already installed for that harness.')
-        roots = discovery_roots()
         target_root = personal_root(target)
         if project: target_root = project_destination(project['path'],target)
-        result = manager.stage([Path(file).parent.resolve()], 'Harness Copy', 'Copied from '+str(Path(file).parent), target_root=target_root, conflict_roots=[target_root] if project else roots[:2] if target == 'codex' else [target_root])
+        result = manager.stage([Path(file).parent.resolve()], 'Harness Copy', 'Copied from '+str(Path(file).parent), target_root=target_root, conflict_roots=codex_roots() if not project and target == 'codex' else [target_root])
         result['targetHarness'] = target
         result.update(target=target,project=project,destination=str(target_root))
         manager.drafts[result['draft']]['presentation']=dict(target=target,project=project)
@@ -731,6 +779,7 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
         'collection-preview': Action(post_preview_package),
         'nearby-preview': Action(post_preview_package),
         'package-preview': Action(post_preview_package, limit=134_000_000),
+        'claude-preview': Action(post_preview_package, limit=134_000_000),
         'draft-delete': Action(post_draft_action),
         'draft-edit': Action(post_draft_action, limit=600_000),
         'draft-file': Action(post_draft_action),
@@ -842,7 +891,11 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
             with manager.lock, catalog.lock:
                 snapshot = catalog.snapshot()
                 snapshot['descriptions'] = descriptions.status()
-                snapshot['skills'] = [dict(row, project=projects.scope(row['library']), source=manager.registry.get(str(Path(catalog.files[row['id']]).parent), {}).get('kind', 'Existing')) for row in snapshot['skills']]
+                snapshot['skills'] = [
+                    dict(row, project=projects.scope(row['library']),
+                         source='Claude synced' if row.get('readOnly') else
+                         manager.registry.get(str(Path(catalog.files[row['id']]).parent), {}).get('kind', 'Existing'))
+                    for row in snapshot['skills']]
             return json.dumps(snapshot).encode(), 'application/json'
 
         def installed_listing(self):
@@ -866,6 +919,8 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
                         item['upstream'] = {k: origin[k] for k in ('repo', 'commit', 'path')
                                             if isinstance(origin.get(k), str)}
             for item in listing['installed']:
+                if by_id.get(item['id'], {}).get('readOnly'):
+                    item.update(readOnly=True, source='Claude synced')
                 extra = workbench.library.data['skills'].get(item['location'], {})
                 item.update(tags=extra.get('tags',[]), collections=extra.get('collections',[]))
                 item['diverged'] = any(other['name'] == item['name'] and other['fingerprint'] != item['fingerprint']

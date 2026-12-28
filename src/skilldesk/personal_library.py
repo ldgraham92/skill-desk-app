@@ -1,4 +1,5 @@
 """Seed the personal preview once. No production state files become live state."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -6,7 +7,7 @@ import secrets
 import shutil
 import tempfile
 
-from .agents import PROJECT_FOLDERS, personal_root
+from .agents import PROJECT_FOLDERS, personal_root, claude_sync_groups
 from .experience import VERSION
 from .platform_support import data_dir
 from .preview_copy import CopyBudget, copy_library
@@ -109,6 +110,59 @@ def _seed(stage, profile):
     _write(stage/'snapshot.json', counts)
 
 
+def _refresh_synced(home):
+    """Rebuild only the read-only Claude cache. Never replace a user library."""
+    counts = dict(synced=0, syncSkipped=0)
+    if os.environ.get('SKILL_DESK_ROOT'):
+        return counts
+    destination = home/'.claude/skills/synced'
+    marker = '.skill-desk-synced-cache'
+    retained = False
+    try:
+        retained = (destination/marker).is_file()
+        if destination.exists() and not retained:
+            counts['syncSkipped'] = 1
+            return counts
+        root = personal_root('claude')
+        if root.is_relative_to(home) or home.is_relative_to(root):
+            raise ValueError('The synced library must be separate from its preview.')
+        groups = list(claude_sync_groups(root, strict=True))
+        if not groups and not destination.exists():
+            return counts
+        with tempfile.TemporaryDirectory(prefix='.sync-', dir=home) as temp:
+            stage = Path(temp)/'synced'
+            stage.mkdir(mode=0o700)
+            (stage/marker).touch(mode=0o600)
+            budget = CopyBudget(profile=stage)
+            for group in groups[:500]:
+                # Avoid exposing the account ID in preview paths.
+                key = hashlib.sha256(os.fsencode(group)).hexdigest()[:16]
+                result = copy_library(group, stage/key, budget, synced=True)
+                counts['synced'] += result['copied']
+                counts['syncSkipped'] += result['skipped'] + result['unavailable'] + result['omitted']
+                if retained and (result['unavailable'] or budget.read_failed):
+                    raise OSError('Could not finish reading the Claude sync folder.')
+            counts['syncSkipped'] += max(0, len(groups)-500)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            previous = Path(temp)/'previous'
+            if destination.exists():
+                if not (destination/marker).is_file():
+                    raise ValueError('Unrecognized sync folder.')
+                destination.rename(previous)
+            try:
+                stage.rename(destination)
+            except OSError:
+                if previous.exists() and not destination.exists():
+                    previous.rename(destination)
+                raise
+    except (OSError, RuntimeError, ValueError):
+        counts.update(synced=0, syncSkipped=max(1, counts['syncSkipped']))
+        if retained and (destination/marker).is_file():
+            counts['syncStale'] = True
+            counts['synced'] = sum(1 for path in destination.glob('*/*/SKILL.md') if path.is_file())
+    return counts
+
+
 def configure():
     # Build in a fresh private sibling. A failure never publishes a partial
     # snapshot, and relaunching never refreshes over a user's trial edits.
@@ -139,4 +193,4 @@ def configure():
         if (not isinstance(key, str) or len(key) != 24 or any(c not in '0123456789abcdef' for c in key)
                 or item['path'] != str(home/'projects'/key)):
             raise ValueError('A project points outside the personal preview.')
-    activate(home, {key: counts[key] for key in FIELDS})
+    activate(home, {**{key: counts[key] for key in FIELDS}, **_refresh_synced(home)})

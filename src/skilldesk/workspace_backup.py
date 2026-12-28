@@ -10,6 +10,7 @@ import tempfile
 import time
 import uuid
 import zipfile
+from .agents import in_claude_sync
 from .durable_state import atomic_json,atomic_bytes,digest
 from .experience import tree_digest
 from .job_control import checkpoint
@@ -89,7 +90,9 @@ class WorkspaceBackup:
                     elif kind=='skill':
                         dest=Path(obj.get('destination',''))
                         if not allowed_roots: raise ValueError('No registered library.')
-                        missing = dest.parent not in allowed_roots
+                        # A backup may include a synced skill, but restoring it
+                        # requires explicitly choosing a different library.
+                        missing = dest.parent not in allowed_roots or in_claude_sync(dest)
                         if not missing and (dest.name in {'','.','..'} or dest.is_symlink()):
                             raise ValueError('Unsafe backup destination.')
                     else:raise ValueError('Unknown backup object.')
@@ -134,6 +137,8 @@ class WorkspaceBackup:
         if obj['kind'] != 'skill' or obj.get('done') or root not in allowed_roots:
             raise ValueError('Choose a registered skill library.')
         dest = root/obj['name']  # validated SKILL.md name, never a client path
+        if in_claude_sync(dest):
+            raise ValueError('Claude synced skills are read-only. Choose a different library.')
         if dest.is_symlink() or (dest.exists() and not dest.is_dir()):
             raise ValueError('Unsafe restore destination.')
         if any(other is not obj and not other.get('needsDestination')
@@ -165,6 +170,8 @@ class WorkspaceBackup:
                 if obj.get('done'):results.append(dict(index=index,status='already restored'));continue
                 if obj.get('needsDestination') or (kind=='skill' and allowed_roots is not None and dest.parent not in allowed_roots):
                     raise ValueError('Choose a registered destination before restoring.')
+                if in_claude_sync(dest):
+                    raise ValueError('Claude synced skills are read-only. Choose a different library.')
                 if tree_digest(source)!=obj['sourceDigest']:raise ValueError('Prepared backup contents changed after verification. Preview the backup again.')
                 if dest.is_symlink() or str(dest.parent.resolve())!=obj['resolvedParent']:raise ValueError('Destination location changed.')
                 current=(digest(dest) if kind=='setting' else tree_digest(dest)) if dest.exists() else None
@@ -179,7 +186,7 @@ class WorkspaceBackup:
                 # sides against the original preview again before displacing files.
                 measure = digest if kind=='setting' else tree_digest
                 if (tree_digest(source)!=obj['sourceDigest'] or operation['before']!=current
-                        or dest.is_symlink() or str(dest.parent.resolve())!=obj['resolvedParent']
+                        or dest.is_symlink() or in_claude_sync(dest) or str(dest.parent.resolve())!=obj['resolvedParent']
                         or (measure(dest) if dest.exists() else None)!=current):
                     raise ValueError('Files changed while preparing recovery. Review the backup again.')
                 if kind=='setting':

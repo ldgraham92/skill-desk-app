@@ -1,6 +1,6 @@
 """Local skill lifecycle operations. Imported content is data, never executed."""
 from datetime import datetime, timezone
-from .agents import LABELS as AGENT_LABELS, native_agent, compatible_agents
+from .agents import LABELS as AGENT_LABELS, native_agent, compatible_agents, claude_library, claude_synced_folders, in_claude_sync
 import hashlib
 import difflib
 import json
@@ -116,9 +116,12 @@ def validate_folder(folder):
                 invocation='Automatic or explicit' if implicit else 'Explicit request',warnings=warnings)
 
 
-def discovered_instructions(root):
+def discovered_instructions(root, *, include_synced=True):
     """Follow the destination loader. See docs/AGENTS-AND-MODELS.md."""
-    agent = native_agent(root)
+    agent = 'claude' if claude_library(root) else native_agent(root)
+    if agent == 'claude' and include_synced:
+        for folder in claude_synced_folders(root):
+            yield folder/'SKILL.md'
     shared = agent == 'codex' and root.parent.name == '.agents'
     max_depth = 10 if shared or agent == 'cursor' else 1 if agent == 'claude' else 6
     cursor_excluded = {'node_modules', '__pycache__', 'dist', 'build'}
@@ -142,6 +145,7 @@ def discovered_instructions(root):
                 continue
             children[:] = [name for name in children if name not in cursor_excluded]
         children[:] = [name for name in children if not name.startswith('.')
+                       and not (agent == 'claude' and name.casefold() == 'synced')
                        and not (agent == 'opencode' and name == 'node_modules')]
 
 
@@ -189,7 +193,7 @@ class Manager(DraftTools):
         self.registry_store.save(self.registry)
 
     def root_link_allowed(self,root):
-        return not root.is_symlink() or self.relocations.value.get(str(root))==str(root.resolve())
+        return not in_claude_sync(root) and (not root.is_symlink() or self.relocations.value.get(str(root))==str(root.resolve()))
 
     def key(self, name): return str(self.root / name)
 
@@ -199,6 +203,7 @@ class Manager(DraftTools):
             if self.root.exists():
                 for p in sorted(self.root.iterdir()):
                     if p.name.startswith('.') or not (p / 'SKILL.md').is_file(): continue
+                    if in_claude_sync(p): continue
                     record = self.registry.get(self.key(p.name), {})
                     try: meta = metadata(skill_document(p).read_text(encoding='utf-8')); error = ''
                     except Exception as e: meta = {'name': p.name, 'description': ''}; error = str(e)
@@ -477,13 +482,15 @@ class Manager(DraftTools):
             (p/'agents/openai.yaml').write_text(yaml.safe_dump({'policy': {'allow_implicit_invocation': not bool(data.get('explicit', False))}}), encoding='utf-8')
             return self.stage([p], 'User Created', 'Created with '+provider_label+' using available skill-authoring guidance' + (' and writing-for-agents' if (self.root/'writing-for-agents/SKILL.md').exists() else ''))
 
-    def conflict(self, name, target_root=None, conflict_roots=None):
+    def conflict(self, name, target_root=None, conflict_roots=None, *, replacing=False):
         root = target_root or self.root
-        if '.claude' in root.parts and name.lower() == 'synced': return 'The name synced is reserved by Claude Code.'
+        if native_agent(root)=='claude' and name.lower() == 'synced': return 'The name synced is reserved by Claude Code.'
+        if in_claude_sync(root/name): return 'Claude synced skills are read-only.'
         for root in (conflict_roots or ([root] if '.claude' in root.parts else [root, Path(os.environ.get('CODEX_HOME') or Path.home()/'.codex')/'skills'])):
             if os.path.lexists(root/name): return f'{root/name} already exists. It will not be overwritten.'
             if root.exists():
-                for p in discovered_instructions(root):
+                # A later Claude sync must not prevent editing an existing local copy.
+                for p in discovered_instructions(root, include_synced=not replacing):
                     try:
                         if metadata(skill_document(p.parent).read_text(encoding='utf-8'))['name'] == name: return f'The skill name is already installed at {p}.'
                     except (ValueError, OSError, yaml.YAMLError): continue
@@ -497,6 +504,7 @@ class Manager(DraftTools):
             details=validate_folder(incoming)
             root=draft.get('target_root') or self.root
             folder=root/details['name']
+            if in_claude_sync(folder): raise ValueError('Claude synced skills are read-only.')
             if not self.root_link_allowed(root): raise ValueError('Replacement is unavailable for unregistered linked library locations.')
             digest=tree_digest(folder)
             if draft.get('editTarget') and draft['editTarget'] != [folder.name, digest]:
@@ -521,6 +529,7 @@ class Manager(DraftTools):
             if not review or data.get('fingerprint')!=review['fingerprint']: raise ValueError('Review the replacement comparison first.')
             if tree_digest(draft['paths'][data['candidate']])!=review['incomingDigest']:raise ValueError('Incoming draft changed after comparison. Compare again.')
             folder=Path(review['destination'])
+            if in_claude_sync(folder): raise ValueError('Claude synced skills are read-only.')
             root=draft.get('target_root') or self.root
             if not self.root_link_allowed(root) or str(root.resolve())!=review['resolvedRoot']: raise ValueError('Library location changed. Prepare the replacement again.')
             if draft.get('project_path'):
@@ -564,7 +573,7 @@ class Manager(DraftTools):
             if draft.get('project_path'):
                 from .projects import project_destination
                 if project_destination(draft['project_path'],draft['target_agent']) != root: raise ValueError('Project destination changed. Preview again.')
-            conflict = self.conflict(details['name'], root, draft.get('conflict_roots'))
+            conflict = self.conflict(details['name'], root, draft.get('conflict_roots'), replacing=replacing)
             if conflict: raise ValueError(conflict)
             root.mkdir(parents=True, exist_ok=True)
             destination = root/details['name']
@@ -587,6 +596,9 @@ class Manager(DraftTools):
                     baseline=self.state/'baselines'/baseline_id
                     baseline.parent.mkdir(exist_ok=True)
                     shutil.copytree(draft.get('baselines',{}).get(data['candidate'],folder),baseline)
+                    if origin.get('type') == 'claude-export' and tree_digest(baseline) != origin.get('commit'):
+                        shutil.rmtree(baseline)
+                        raise ValueError('Claude export changed after review. Choose it again.')
                     self.registry[str(destination)].update(upstream=origin,baseline=baseline_id)
                 self.save()
                 agent=draft.get('target_agent') or native_agent(root)
@@ -625,6 +637,7 @@ class Manager(DraftTools):
             if not isinstance(name, str) or name.startswith('.') or '/' in name or '\\' in name or name in {'', '..'}: raise ValueError('Invalid skill id.')
             root = root or self.root
             folder = root/name
+            if in_claude_sync(folder): raise ValueError('Claude synced skills are read-only.')
             if not (folder/'SKILL.md').is_file(): raise ValueError('Installed skill not found.')
             if fingerprint(folder) != data.get('fingerprint'): raise ValueError('This skill changed. Refresh Manage and review it again.')
             operation=self.transactions.begin('archive',folder,origin=self.registry.get(str(folder),{}))
@@ -693,6 +706,7 @@ class Manager(DraftTools):
             from .projects import project_destination
             project_destination(record['project_path'],record['agent'])
         folder=root/record['name']
+        if in_claude_sync(folder): raise ValueError('Claude synced skills are read-only.')
         if self.registry.get(str(folder),{}).get('installation_id')!=record['id']:raise ValueError('This installation is no longer the current copy. Its files will be preserved.')
         if tree_digest(folder)!=record['digest']:raise ValueError('This skill has changed since installation. Undo is blocked to preserve your edits. Manage its files in the library.')
         return folder

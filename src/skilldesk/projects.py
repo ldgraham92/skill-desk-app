@@ -4,7 +4,7 @@ from .durable_state import StateFile
 from pathlib import Path
 import secrets
 import threading
-from .agents import LABELS, PROJECT_FOLDERS
+from .agents import LABELS, PROJECT_FOLDERS, in_claude_sync
 
 
 def library_prefix(root):
@@ -20,6 +20,8 @@ def project_destination(path, agent):
     for part in (destination.parent,destination):
         if part.is_symlink() or (part.exists() and not part.is_dir()): raise ValueError('Project skill directories must be ordinary folders inside the repository.')
     if not destination.resolve().is_relative_to(root.resolve()): raise ValueError('Project skill directory is outside the repository.')
+    if in_claude_sync(destination):
+        raise ValueError('Claude synced skills are read-only. Choose a different repository.')
     return destination
 
 

@@ -8,6 +8,75 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'src'))
 from skilldesk.skill_desk import Catalog, discovery_roots
 
 class DiscoveryTests(unittest.TestCase):
+    def test_claude_synced_exact_layout_stable_ids_and_read_only(self):
+        from skilldesk.management import Manager
+        from skilldesk.skill_desk import scan
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            claude = home/'.claude/skills'
+            normal = home/'.agents/skills'
+            def write(folder, name='motion-rules'):
+                folder.mkdir(parents=True)
+                (folder/'SKILL.md').write_bytes(f'---\nname: {name}\ndescription: Test\n---\nOriginal'.encode())
+            write(claude/'motion-rules')
+            for group in ('long-account-id', 'second'):
+                write(claude/'synced'/group/'motion-rules')
+            write(claude/'synced/long-account-id/motion-rules/examples/nested', 'example')
+            write(claude/'synced/one-level', 'too-shallow')
+            write(claude/'ordinary/nested', 'too-deep')
+            write(normal/'synced/fake/account', 'wrong-root')
+            if os.name != 'nt':
+                (claude/'synced/alias').symlink_to(claude/'synced/second', target_is_directory=True)
+                (claude/'synced/second/alias').symlink_to(claude/'motion-rules', target_is_directory=True)
+            self.assertEqual(len(scan(claude)[0]), 3)
+            catalog = Catalog(normal, home/'cache.json', roots=[claude])
+            catalog.refresh()
+            self.assertEqual(len(catalog.rows), 3)
+            self.assertEqual(len(catalog.files), 3)
+            rows = [r for r in catalog.rows if r.get('readOnly')]
+            self.assertEqual(len(rows), 2)
+            self.assertTrue(all(r['harnesses']==['claude'] and not r['managed'] for r in rows))
+            self.assertNotIn('long-account-id', str([r['id'] for r in rows]))
+            self.assertTrue(all('examples' not in v for v in catalog.files.values()))
+            original = dict(catalog.files)
+            catalog.refresh()
+            self.assertEqual(original, catalog.files)
+            manager = Manager(normal, None, home/'state')
+            self.addCleanup(manager.temporary.cleanup)
+            write(claude/'synced/new-group/new-skill', 'new-skill')
+            self.assertTrue(manager.conflict('new-skill', claude, [claude]))
+            self.assertFalse(manager.conflict('example', claude, [claude]))
+            self.assertFalse(manager.conflict('new-skill', normal, [normal]))
+            if os.name != 'nt':
+                (normal/'motion-rules').symlink_to(claude/'synced/new-group/new-skill', target_is_directory=True)
+                write(claude/'synced/new-group/motion-rules')
+                catalog.refresh()
+                self.assertEqual(len(catalog.files), 5)
+                with_alias = {s['id'] for s in catalog.rows}
+                (normal/'motion-rules').unlink()
+                catalog.refresh()
+                self.assertEqual(with_alias, {s['id'] for s in catalog.rows})
+
+    @unittest.skipIf(os.name == 'nt', 'Creating directory symlinks requires Windows privileges')
+    def test_resolved_library_alias_does_not_lose_sync_boundary(self):
+        from skilldesk.agents import in_claude_sync
+        from skilldesk.skill_desk import codex_roots, scan
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
+            home = Path(tmp).resolve()
+            with patch.object(Path, 'home', return_value=home):
+                linked = home/'libraries/personal'
+                skill = linked/'synced/group/linked-copy'
+                skill.mkdir(parents=True)
+                (skill/'SKILL.md').write_bytes(b'---\nname: linked-copy\ndescription: Test\n---\nText')
+                (home/'.claude').mkdir()
+                (home/'.claude/skills').symlink_to(linked, target_is_directory=True)
+                (home/'.codex').mkdir()
+                (home/'.codex/skills').symlink_to(home/'.agents/skills', target_is_directory=True)
+                self.assertIn(linked, discovery_roots())
+                self.assertNotIn(linked, codex_roots())
+                self.assertTrue(in_claude_sync(skill))
+                self.assertTrue(scan(linked)[0][0]['readOnly'])
+
     def test_new_agent_roots_and_compatibility(self):
         from skilldesk.agents import personal_root, compatible_agents
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{},clear=True):

@@ -25,6 +25,9 @@ const [url,fixture,out]=process.argv.slice(2);
  await checked('The personal preview uses isolated working copies of local skills',async()=>{
   await require('./personal_browser.cjs')(browser,fixture,process.argv[5]);
  });
+ await checked('Existing previews discover synced Claude skills as read-only copies',async()=>{
+  await require('./claude_synced_browser.cjs')(browser,fixture,process.argv[5],out);
+ });
  await page.goto(url);
  await checked('An empty library offers a local example without installing it',async()=>{
   await page.locator('.welcome').waitFor();

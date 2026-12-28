@@ -212,7 +212,7 @@ class HttpTests(HttpFixture):
         installation-undo project-notes project-add project-remove usage-preview usage-deep-preview
         usage-discard recommend preferences provider nearby-start nearby-status nearby-stop
         nearby-probe nearby-decide nearby-send package-export package-save collection-save
-        package-preview nearby-preview collection-preview draft-edit draft-validate draft-file
+        package-preview claude-preview nearby-preview collection-preview draft-edit draft-validate draft-file
         draft-revision draft-save draft-revise saved-drafts draft-reopen draft-delete draft-resume
         library-health copy-comparison duplicate-preview multi-copy-preview copy-preview create
         import install replace comparison discard archive restore
@@ -228,7 +228,7 @@ class HttpTests(HttpFixture):
 
     def test_action_limits_and_invalid_fields(self):
         for name, limit in (('preferences',350_000), ('draft-edit',600_000), ('draft-validate',600_000),
-                            ('workbench',134_000_000), ('package-preview',134_000_000)):
+                            ('workbench',134_000_000), ('package-preview',134_000_000), ('claude-preview',134_000_000)):
             with self.subTest(name=name):
                 self.assertEqual(self.request('/api/'+name,{},**{'Content-Length':str(limit+1)})[0],413)
         for name, data in [('workbench',dict(op=['archive'])), ('preferences',dict(theme='invalid')),
@@ -265,6 +265,83 @@ class HttpTests(HttpFixture):
         self.assertFalse((self.root/'fixture').exists())
 
     text='---\nname: fixture\ndescription: Verify the test fixture\n---\nInstructions.'
+
+    def test_claude_synced_skill_is_browseable_but_never_a_write_target(self):
+        root = self.home/'.claude/skills'
+        source = root/'synced/account-id/fixture'
+        source.mkdir(parents=True)
+        (source/'SKILL.md').write_bytes(self.text.encode())
+        self.catalog.roots.append(root)
+        self.catalog.refresh()
+        row, = json.loads(self.request('/api/manage')[1])['installed']
+        self.assertTrue(row['readOnly'])
+        self.assertEqual(self.request('/instructions/'+row['id'])[1], self.text.encode())
+        for op in ['edit-installed', 'rollback-preview']:
+            status, data = self.request('/api/workbench', dict(op=op, id=row['id']))
+            self.assertEqual(status, 400)
+            self.assertIn(b'read-only', data)
+        self.assertEqual(self.request('/api/archive', dict(id=row['id'], fingerprint=row['fingerprint']))[0], 400)
+        batch = self.post('workbench', op='batch', ids=[row['id']], action='archive',
+                          fingerprints={row['id']: row['fingerprint']})
+        self.assertEqual(batch['results'][0]['status'], 'failed')
+        self.assertEqual((source/'SKILL.md').read_bytes(), self.text.encode())
+        self.assertFalse(self.manager.drafts)
+
+    def test_project_export_update_keeps_scope_and_leaves_same_named_sync_alone(self):
+        import base64
+        def export(text):
+            return [dict(name='SKILL.md', data=base64.b64encode(text.encode()).decode())]
+        repo = self.home/'repo'
+        (repo/'.git').mkdir(parents=True)
+        project = self.post('project-add', path=str(repo), name='Test')
+        initial = self.post('claude-preview', target='claude', project=project['id'], files=export(self.text))
+        self.post('install', draft=initial['draft'], candidate='0', reviewDigest=initial['candidates'][0]['treeDigest'])
+        self.post('discard', draft=initial['draft'])
+        root = repo/'.claude/skills'
+        synced = root/'synced/fixture-id/fixture'
+        synced.mkdir(parents=True)
+        (synced/'SKILL.md').write_bytes(self.text.encode())
+        self.catalog.refresh()
+        row, = (item for item in self.catalog.rows if not item.get('readOnly'))
+        update = self.post('claude-preview', refresh=row['id'], files=export(self.text+' Updated.'))
+        preview = self.post('workbench', op='update-prepare', id=update['id'], resolutions={})
+        self.assertEqual(preview['project']['id'], project['id'])
+        draft = self.manager.drafts[preview['draft']]
+        self.assertEqual(draft['project_path'], str(repo))
+        self.assertEqual(draft['target_agent'], 'claude')
+        replacement = dict(draft=preview['draft'], candidate='0')
+        review = self.post('comparison', **replacement)
+        self.post('replace', **replacement, fingerprint=review['fingerprint'])
+        self.assertEqual((root/'fixture/SKILL.md').read_bytes(), (self.text+' Updated.').encode())
+        self.assertEqual((synced/'SKILL.md').read_bytes(), self.text.encode())
+
+    def test_claude_export_import_and_refresh_are_both_reviewed(self):
+        import base64
+        def export(text):
+            return [dict(name='SKILL.md', data=base64.b64encode(text.encode()).decode())]
+        initial = self.post('claude-preview', files=export(self.text))
+        self.assertFalse((self.root/'fixture').exists())
+        candidate, = initial['candidates']
+        self.post('install', draft=initial['draft'], candidate='0', reviewDigest=candidate['treeDigest'])
+        self.post('discard', draft=initial['draft'])
+        source = self.root/'fixture/SKILL.md'
+        self.assertEqual(source.read_text(encoding='utf-8'), self.text)
+        self.assertEqual(self.post('workbench',op='provenance',id='fixture')['upstream']['type'], 'claude-export')
+        self.assertEqual(self.request('/api/claude-preview',dict(refresh='fixture',files=export(
+            self.text.replace('name: fixture','name: different'))))[0], 400)
+        self.assertFalse(self.manager.drafts)
+        update = self.post('claude-preview', refresh='fixture', files=export(self.text+' Updated.'))
+        self.assertFalse(self.manager.drafts)
+        self.assertEqual(update['sourceType'], 'claude-export')
+        self.assertEqual(source.read_text(encoding='utf-8'), self.text)
+        preview = self.post('workbench', op='update-prepare', id=update['id'], resolutions={})
+        replacement = dict(draft=preview['draft'], candidate='0')
+        self.assertEqual(self.request('/api/replace',replacement)[0], 400)
+        review = self.post('comparison', **replacement)
+        self.post('replace', **replacement, fingerprint=review['fingerprint'])
+        self.assertEqual(source.read_text(encoding='utf-8'), self.text+' Updated.')
+        self.assertEqual(next((self.manager.state/'archive').glob('*/skill/SKILL.md')).read_bytes(),
+                         self.text.encode())
 
     def job(self, action, **data):
         key=self.post(action,**data)['job']

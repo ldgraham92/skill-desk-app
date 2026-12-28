@@ -6,9 +6,11 @@ from pathlib import Path
 import shutil
 import time
 import uuid
+from .agents import in_claude_sync
 from .durable_state import StateFile,atomic_json,digest
 from .experience import tree_digest
 from .library_tools import LibraryTools,quality
+from .upstream import is_claude_export
 from .workspace_backup import WorkspaceBackup
 
 
@@ -36,6 +38,8 @@ class Workbench:
                 or root in self.projects.roots()}
 
     def archive(self, entry, expected):
+        if entry.get('readOnly'):
+            raise ValueError('Claude synced skills are read-only. Manage them in Claude.')
         folder = Path(entry['folder'])
         if folder.parent not in self.registered_roots():
             raise ValueError('Reconnect this library before removing a skill.')
@@ -53,6 +57,8 @@ class Workbench:
         try:
             for key in targets:
                 target = self.entry(key)
+                if target.get('readOnly'):
+                    raise ValueError('Claude synced skills cannot be a sync destination.')
                 folder = Path(target['folder'])
                 root = folder.parent
                 if (target['name'] != source['name'] or folder.name != source['name']
@@ -186,6 +192,8 @@ class Workbench:
     def _edit_installed(self, data):
         from .agents import native_agent
         entry = self.entry(data.get('id'))
+        if entry.get('readOnly'):
+            raise ValueError('Claude synced skills are read-only. Duplicate to edit a copy.')
         folder = Path(entry['folder'])
         root = folder.parent
         if root not in self.registered_roots() or folder.name != entry['name'] or folder.is_symlink():
@@ -227,6 +235,7 @@ class Workbench:
     def _upstream_baseline(self, data):
         manager = self.manager
         entry=self.entry(data.get('id'));folder=Path(entry['folder'])
+        manager.upstream.require_repository(folder)
         def establish(payload,progress):
             manager.upstream.bootstrap(folder,progress)
             return dict(workbenchResult={'id':entry['id']},workbenchType='provenance')
@@ -235,6 +244,7 @@ class Workbench:
     def _update_check(self, data):
         manager = self.manager
         folder=Path(self.entry(data.get('id'))['folder'])
+        manager.upstream.require_repository(folder)
         return manager.job('workbench',data,lambda payload,progress:dict(workbenchResult=manager.upstream.check(folder,payload.get('revision',''),progress),workbenchType='update'))
 
     def _updates_status(self, data):
@@ -248,8 +258,11 @@ class Workbench:
                 progress('checking', f"Checking {n} of {len(tracked)} · {entry['name']}")
                 row = dict(id=entry['id'],name=entry['name'],folder=entry['folder'])
                 try:
-                    row['status'] = 'Pinned' if record.get('pin') else manager.upstream.check(
-                        Path(entry['folder']), status_only=True)
+                    if is_claude_export(record):
+                        row.update(status='New export needed', sourceType='claude-export')
+                    else:
+                        row['status'] = 'Pinned' if record.get('pin') else manager.upstream.check(
+                            Path(entry['folder']), status_only=True)
                 except Cancelled: raise
                 except Exception as error: row.update(status='Failed',error=str(error))
                 rows.append(row)
@@ -264,14 +277,42 @@ class Workbench:
         def check_many(payload,progress):
             results=[]
             for folder in folders:
+                if is_claude_export(manager.registry.get(str(folder), {})):
+                    results.append(dict(folder=str(folder), sourceType='claude-export',
+                                        status='New export needed', error='New export needed'))
+                    continue
                 try:results.append(dict(folder=str(folder),review=manager.upstream.check(folder,'',progress)))
                 except Exception as error:results.append(dict(folder=str(folder),error=str(error)))
             return dict(workbenchResult=results,workbenchType='updates')
         return manager.job('workbench',data,check_many)
 
     def _update_prepare(self, data):
+        from .agents import native_agent
+        from .projects import project_destination
         manager = self.manager
-        return manager.upstream.prepare(data)
+        with manager.lock:
+            row = manager.upstream.previews.get(data.get('id'))
+            if not row:
+                raise ValueError('Update review expired. Check again.')
+            folder = Path(row['review']['folder'])
+            root = folder.parent
+            if in_claude_sync(folder):
+                raise ValueError('Claude synced skills are read-only.')
+            if root not in self.registered_roots():
+                raise ValueError('Reconnect this library before updating a skill.')
+            agent = native_agent(root)
+            scope = self.projects.scope(root)
+            project = self.projects.get(scope) if scope else None
+            if project and project_destination(project['path'], agent) != root:
+                raise ValueError('Project destination changed. Review the update again.')
+            result = manager.upstream.prepare(data)
+            draft = manager.drafts[result['draft']]
+            draft['target_agent'] = agent
+            if project:
+                draft['project_path'] = project['path']
+                draft['presentation'] = dict(target=agent, project=project)
+                result.update(target=agent, project=project)
+            return result
 
     def _update_discard(self, data):
         manager = self.manager
@@ -280,6 +321,8 @@ class Workbench:
     def _rollback_preview(self, data):
         manager = self.manager
         entry=self.entry(data.get('id'));folder=Path(entry['folder']);token=data.get('token')
+        if entry.get('readOnly'):
+            raise ValueError('Claude synced skills are read-only.')
         if not isinstance(token,str) or len(token)!=32 or any(c not in '0123456789abcdef' for c in token):raise ValueError('Invalid archive record.')
         base=manager.state/'archive'/token;record=json.loads((base/'record.json').read_text(encoding='utf-8'))
         if Path(record['root'])/record['id']!=folder:raise ValueError('Archive belongs to another destination.')
@@ -366,6 +409,8 @@ class Workbench:
                     self.favorite([entry['id']],data.get('favorite',True))
                 elif action=='archive':
                     from .management import fingerprint
+                    if entry.get('readOnly'):
+                        raise ValueError('Claude synced skills are read-only. Manage them in Claude.')
                     folder=Path(entry['folder'])
                     expected=data.get('fingerprints',{}).get(entry['id'])
                     if expected!=fingerprint(folder):raise ValueError('Archive selection changed. Review it again.')
@@ -525,13 +570,22 @@ class Workbench:
         self.catalog.refresh(generate=False)
         return dict(reconnected=True)
 
+    @staticmethod
+    def _check_relocation(source, target):
+        # Moving a whole Claude library would also move Claude's sync cache.
+        if (in_claude_sync(target) or in_claude_sync(source)
+                or any(in_claude_sync(folder) for folder in source.rglob('synced'))):
+            raise ValueError('Claude synced skills are read-only. Choose a different library or destination.')
+
     def _relocate_preview(self, data):
         manager = self.manager
         if os.name=='nt':raise ValueError('Library relocation needs a verified Windows directory-link workflow. Keep the current location on Windows.')
         source=manager.root
         if self.projects.scope(source):raise ValueError('Project skill directories must stay inside their repository. Relocate only a personal managed library.')
-        target=Path(str(data.get('path',''))).expanduser().resolve()
+        target=Path(str(data.get('path',''))).expanduser()
         if source.is_symlink() or not source.is_dir():raise ValueError('Only an ordinary managed library can be relocated.')
+        self._check_relocation(source, target)
+        target = target.resolve()
         if not str(data.get('path','')).strip() or target.exists() or target.is_relative_to(source.resolve()) or source.resolve().is_relative_to(target):raise ValueError('Choose a new, separate directory that does not already exist.')
         token=uuid.uuid4().hex;row=dict(id=token,kind='library',source=str(source),target=str(target),expected=tree_digest(source),parent=str(target.parent.resolve()))
         self.moves[token]=row;return dict(row,message='Copy the library, preserve the original in a recovery folder, and create a directory link at its original location so agents keep finding it.')
@@ -541,8 +595,11 @@ class Workbench:
         row=self.moves.get(data.get('id'))
         if not row or row['kind']!='library':raise ValueError('Relocation preview expired.')
         source,target=Path(row['source']),Path(row['target'])
+        self._check_relocation(source, target)
         if source.is_symlink() or tree_digest(source)!=row['expected'] or target.exists() or str(target.parent.resolve())!=row['parent']:raise ValueError('Library or destination changed. Review relocation again.')
         operation=manager.transactions.begin('relocate-copy',target,source)
+        if in_claude_sync(target) or str(target.parent.resolve()) != row['parent']:
+            raise ValueError('Destination changed. Review relocation again.')
         target.parent.mkdir(parents=True,exist_ok=True);shutil.copytree(source,target)
         if tree_digest(target)!=row['expected'] or tree_digest(source)!=row['expected']:raise ValueError('Library changed during relocation. Original remains in place.')
         manager.relocations.save(dict(manager.relocations.value,**{str(source):str(target.resolve())}))
