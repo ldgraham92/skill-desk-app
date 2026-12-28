@@ -1,6 +1,20 @@
 # Library maintenance
 
-Use **Manage skills → Installed** for organization and **Maintenance** for backup, storage and recovery.
+Use **Library** to select a skill, **Manage copies** to select folders for batch actions and **Backup & recovery** for storage, backup and recovery.
+
+## Check what an agent can see
+
+Open **Reports → Agent visibility**. Pick a project and agent to see compatible copies, conflicting names and skipped folders. The list uses the currently registered top-level skills. The discovery notes explain how deeper folders may differ. Only a running agent can determine its actual session selection.
+
+For a skill with divergent copies, choose **Compare copies**. To keep a deliberate variation, choose **Review intentional differences** from skill actions and check the pair before marking it. Editing either file tree invalidates that acknowledgement. Neither folder is changed.
+
+## Keep track of a workspace
+
+- **Change inbox** compares the current library with your local baseline and includes broken references and the latest user-requested update results. Dismiss a finding after review. A further edit or check can bring it back.
+- **Library tools → Project kits** saves a portable JSON manifest with expected skill names, agent compatibility, fingerprints and known repository revisions. Inspect repository names before sharing. Open a kit in another workspace to compare what is missing or different. Imports and replacements remain separate reviewed operations.
+- **Test description** in the skill actions menu compares sample requests with the wording of nearby descriptions. It estimates overlap locally. It cannot predict model choices. Save examples explicitly to reuse them.
+
+Artwork, prompt templates, inbox state, review marks and saved examples stay in the local Skill-Desk state directory under `desk-preferences`. They are separate from skill packages and workspace backups.
 
 ## Updates and provenance
 

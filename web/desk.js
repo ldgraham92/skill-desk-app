@@ -2,6 +2,7 @@
 // One grouped library. Every action below receives the ID of a real installed
 // copy, including when several folders declare exactly the same skill name.
 const symbols = {
+  inbox: 'M3 13l3-9h12l3 9v7H3zM3 13h5l2 3h4l2-3h5',
   library: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
   saved: 'M5 4q0-1 1-1h12q1 0 1 1v17l-7-4-7 4z',
   discover: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M16.5 7.5l-3 6-6 3 3-6z',
@@ -175,7 +176,8 @@ function copyTitle(s) {
 }
 function copyStatus(row) {
   if (row.error) return 'Needs attention';
-  if (row.diverged) return 'Copies differ';
+  if (row.diverged)
+    return window.SkillInsights?.intentional(row) ? 'Intentional difference' : 'Copies differ';
   return '';
 }
 function detail(s, rows) {
@@ -196,6 +198,8 @@ function detail(s, rows) {
  <button id="prompt-template" data-id="${id}" data-agent="${agent}">Prompt template…</button>
  <button data-maint-notes="${id}">Notes and tags</button>
  <button data-maint-provenance="${id}">Origin and updates</button>
+ <button data-insight="test" data-id="${id}">Test description</button>
+ ${row.diverged ? `<button data-insight="difference" data-id="${id}">Review intentional differences</button>` : ''}
  <button data-maint-quality="${id}">Check quality</button>
  <button data-duplicate-skill="${id}">Duplicate as new skill</button>
  <button data-multi-copy="${id}">Copy to agents</button>
@@ -333,7 +337,7 @@ function render() {
       .map((x) => {
         const row = byId.get(x.id),
           state = copyStatus(row);
-        return `<div class="desk-row ${x.id === selected ? 'chosen' : ''}"><button class="skill-row" data-skill="${esc(x.id)}" aria-pressed="${x.id === selected}">${gallery.image(x.name, true)}<span class="row-copy"><span class="row-name">${esc(displaySkillName(x.name))}</span><span class="row-summary">${esc(x.summary)}</span></span>${state ? `<span class="state-dot" title="${state}" aria-label="${state}"></span>` : ''}</button>${bookmark(x)}</div>`;
+        return `<div class="desk-row ${x.id === selected ? 'chosen' : ''}"><button class="skill-row" data-skill="${esc(x.id)}" aria-pressed="${x.id === selected}">${gallery.image(x.name, true)}<span class="row-copy"><span class="row-name">${esc(displaySkillName(x.name))}</span><span class="row-summary">${esc(x.summary)}</span></span>${state && state !== 'Intentional difference' ? `<span class="state-dot" title="${state}" aria-label="${state}"></span>` : ''}</button>${bookmark(x)}</div>`;
       })
       .join('') || emptyLibrary()
   }</section>${s ? detail(s, rows) : '<div class="detail blank"></div>'}`;
@@ -471,5 +475,8 @@ document.addEventListener('keydown', (e) => {
 });
 render();
 window.addEventListener('skilldesk-templates', () => {
+  if (isLibrary()) refreshView(render);
+});
+window.addEventListener('skilldesk-insights', () => {
   if (isLibrary()) refreshView(render);
 });

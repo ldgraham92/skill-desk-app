@@ -169,6 +169,7 @@ async function loadManage(background = false) {
     const next = await api('/api/manage');
     const signature = JSON.stringify(next);
     manageData = next;
+    window.SkillInsights?.observe(next.installed);
     if (signature !== lastManage && typeof installedWorkspace === 'function') searchKey = '';
     if (!modal.open && signature !== lastManage) {
       if (view !== 'manage' || manageTab === 'installed') refreshView(renderManage);

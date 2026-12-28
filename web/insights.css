@@ -1,0 +1,97 @@
+.insights {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  font-size: 15px;
+}
+.insights p {
+  margin: 6px 0 12px;
+  color: var(--muted);
+}
+.insights h3 {
+  margin: 26px 0 10px;
+  font-size: 16px;
+}
+.insights strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.insights h3 span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+.insights ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.insights li {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.insights li p {
+  font-size: 14px;
+  margin: 6px 0 0;
+}
+.insights details {
+  margin: 12px 0;
+}
+.insights summary {
+  color: var(--ink);
+  cursor: pointer;
+  padding: 8px 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.insights .insight-warn {
+  color: var(--accent);
+}
+.insights .insight-ok {
+  color: var(--success);
+}
+.insights .form-error {
+  color: var(--danger);
+}
+.insight-actions,
+.insight-line {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.insight-actions {
+  margin: 12px 0 20px;
+}
+.insight-line {
+  justify-content: space-between;
+}
+.insight-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.insight-pair label {
+  margin-top: 0;
+  min-width: 0;
+}
+.insights :is(select, input, textarea) {
+  display: block;
+  margin-top: 6px;
+  max-width: 100%;
+  font-weight: 400;
+}
+.insight-path {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+@media (max-width: 560px) {
+  .insight-pair {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

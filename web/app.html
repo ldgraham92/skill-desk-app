@@ -1524,6 +1524,7 @@ body[data-ui='demo'] select {
     <link rel="stylesheet" href="/desk.css" />
     <link rel="stylesheet" href="/comparison.css" />
     <link rel="stylesheet" href="/quick.css" />
+    <link rel="stylesheet" href="/insights.css" />
   </head>
   <body data-ui="app">
     <a class="skip" href="#content">Skip to content</a>
@@ -1546,14 +1547,17 @@ body[data-ui='demo'] select {
         <nav class="nav secondary" aria-label="Library tools">
           <button data-view="manage" data-manage-tab="installed" data-symbol="batch">Manage copies</button>
           <button id="quick-switch" data-symbol="star" aria-keyshortcuts="Control+k Meta+k">Quick switcher <kbd>Ctrl K</kbd></button>
+          <button data-insight="inbox" data-symbol="inbox">Change inbox</button>
           <button id="saved-drafts" data-symbol="edit">Drafts</button>
           <button id="installation-history" data-symbol="clock">History</button>
           <details id="reports"><summary data-symbol="report">Reports</summary>
+            <button data-insight="visibility">Agent visibility</button>
             <button id="local-use">Local usage</button>
             <button id="context-report">Context estimate</button>
             <button id="library-health">Library health</button>
           </details>
           <details id="desk-tools"><summary data-symbol="tools">Library tools</summary>
+            <button data-insight="kit">Project kits</button>
             <button id="check-skill-updates">Check for skill updates</button>
             <button id="show-removed">Archived skills</button>
             <button data-view="reference">Quick reference</button>
@@ -1629,6 +1633,7 @@ body[data-ui='demo'] select {
     <script src="/exit.js"></script>
     <script src="/desk.js"></script>
     <script src="/quick.js"></script>
+    <script src="/insights.js"></script>
     <script src="/sync.js"></script>
   </body>
 </html>

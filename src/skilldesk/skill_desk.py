@@ -45,7 +45,8 @@ WEB_ASSETS = {
     **{'/'+name: (name, 'text/css' if name.endswith('.css') else 'text/javascript')
        for name in ('library.js', 'sync.js', 'exit.js', 'manage.js', 'manage.css', 'workspace.js', 'onboarding.js',
                     'experience.js', 'workbench.js', 'maintenance.js', 'desk-store.js',
-                    'artwork.js', 'artwork.css', 'gallery.js', 'gallery.css', 'desk.js', 'desk.css', 'comparison.css', 'quick.js', 'quick.css')},
+                    'artwork.js', 'artwork.css', 'gallery.js', 'gallery.css', 'desk.js', 'desk.css', 'comparison.css', 'quick.js', 'quick.css',
+                    'insights.js', 'insights.css')},
 }
 
 
@@ -349,7 +350,7 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
         return result
 
     def post_workbench(action, payload):
-        read_only = payload.get('op') in {'overview', 'search', 'installed-files'}
+        read_only = payload.get('op') in {'overview', 'search', 'insight-health', 'installed-files'}
         if manager.busy and not read_only:raise ValueError('Wait for the running job before changing the library.')
         result=workbench.handle(payload)
         if not read_only: changed.set()
@@ -849,6 +850,13 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
                         record = manager.registry.get(str(Path(catalog.files[row['id']]).parent), {})
                         folder = Path(catalog.files[row['id']]).parent
                         listing['installed'].append(dict(id=row['id'], name=row['name'], description=row['description'], kind=record.get('kind', 'Existing'), source=record.get('source', row['library']), harnesses=row['harnesses'], project=projects.scope(row['library']),location=str(folder), error=row.get('error',''), fingerprint=fingerprint(folder), linked=folder.is_symlink(), defaultLibrary=False))
+                for item in listing['installed']:
+                    origin = manager.registry.get(item['location'], {}).get('upstream')
+                    if isinstance(origin, dict):
+                        # Project kits need the exact recorded source, never local
+                        # recovery paths, unrelated registry fields or credentials.
+                        item['upstream'] = {k: origin[k] for k in ('repo', 'commit', 'path')
+                                            if isinstance(origin.get(k), str)}
             for item in listing['installed']:
                 extra = workbench.library.data['skills'].get(item['location'], {})
                 item.update(tags=extra.get('tags',[]), collections=extra.get('collections',[]))
@@ -890,7 +898,7 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
                     if handler is None:
                         self.json_reply(404, {'error': 'Unknown action'}); return
                     result = handler(action, payload)
-                if action != 'desk-preference' and not action.startswith('exit-') and (action != 'workbench' or payload.get('op') not in {'overview','search','installed-files'}):
+                if action != 'desk-preference' and not action.startswith('exit-') and (action != 'workbench' or payload.get('op') not in {'overview','search','installed-files','insight-health'}):
                     catalog.notify()
                 self.json_reply(200, result)
             except Exception as e:

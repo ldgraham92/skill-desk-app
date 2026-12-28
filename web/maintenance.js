@@ -222,6 +222,7 @@ function showMaintenanceResult(result) {
   if (result.workbenchType === 'statuses') {
     updateStatuses.clear();
     for (const row of result.workbenchResult) updateStatuses.set(row.folder, row);
+    window.SkillInsights?.recordUpdates(result.workbenchResult);
     renderManage();
     maintFrame(
       'Skill update results',
