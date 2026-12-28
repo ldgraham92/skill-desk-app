@@ -260,7 +260,19 @@ const [url,fixture,out]=process.argv.slice(2);
  await checked('Review closing, keep working and save previews',async()=>{
   await page.locator('[data-manage-tab=installed]').first().click();
   const result=await api('/api/import',{mode:'markdown',content:'---\nname: close-example\ndescription: Test\n---\nExample'});
-  await page.waitForFunction(async id=>(await (await fetch('/api/jobs/'+id)).json()).status==='complete',result.job);
+  // An async waitForFunction predicate returns a truthy promise even while the job is running.
+  const deadline=Date.now()+30000;
+  let job;
+  do {
+   const response=await page.request.get(url+'/api/jobs/'+result.job);
+   assert.ok(response.ok());
+   job=await response.json();
+   if(job.status!=='running')break;
+   await new Promise(resolve=>setTimeout(resolve,50));
+  } while(Date.now()<deadline);
+  assert.equal(job.status,'complete',job.message);
+  assert.ok(job.result.draft);
+  assert.equal(job.result.candidates[0].name,'close-example');
   const review=await api('/api/exit-review',{});assert.ok(review.drafts>=1);
   await page.evaluate(review=>window.reviewExit(review,false),review);
   await page.locator('#exit-dialog [value=stay]').press('Enter');await page.locator('#exit-dialog').waitFor({state:'hidden'});
