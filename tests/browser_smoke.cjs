@@ -237,9 +237,16 @@ const [url,fixture,out]=process.argv.slice(2);
  });
  await checked('Explicit usage keeps prompt content out of the report',async()=>{
   await page.locator('[data-manage-tab=installed]').first().click();
-  fs.writeFileSync(fixture+'/.codex/history.jsonl',JSON.stringify({text:'$diagnosing-bugs PRIVATE',ts:Date.now()}));
+  // Project exclusions are active. Only the session attributed to the allowed repo should count.
+  const text='$diagnosing-bugs PRIVATE', now=Date.now();
+  fs.writeFileSync(fixture+'/.codex/history.jsonl',JSON.stringify({text,ts:now-10000}));
+  fs.writeFileSync(fixture+'/.codex/sessions/explicit.jsonl',[
+   {type:'session_meta',payload:{cwd:fixture+'/repo',source:'vscode'}},
+   {timestamp:now,type:'event_msg',payload:{type:'user_message',message:text}},
+  ].map(row=>JSON.stringify(row)).join('\n'));
   await reveal('#local-use');await page.locator('#local-use').press('Enter');await page.locator('#scan-invocations').press('Enter');
   await page.locator('#invocation-counts').filter({hasText:'diagnosing-bugs'}).waitFor();
+  assert.match(await page.locator('#invocation-counts').innerText(),/diagnosing-bugs · Codex · 1 requests?\b/);
   assert.doesNotMatch(await page.locator('#dialog-body').innerText(),/PRIVATE/);await close();
  });
  await checked('Estimate installed context locally and open copy actions',async()=>{

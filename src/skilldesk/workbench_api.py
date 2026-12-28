@@ -458,14 +458,27 @@ class Workbench:
 
             # Only rekey installations directly in this project's agent roots.
             # A nested repository can be registered and maintained independently.
+            # A stored path can use /var or a Windows short name. Normalize
+            # both sides of a move without following a linked skill itself.
+            resolved = {}
+            destinations = set(roots.values())
+
             def remap(records):
                 updated = {}
+                seen = set()
                 for key, value in records.items():
                     folder = Path(key)
-                    if folder.parent in roots:
-                        key = str(roots[folder.parent] / folder.name)
-                    if key in updated:
+                    parent = folder.parent
+                    if parent.name == 'skills':
+                        if parent not in resolved:
+                            resolved[parent] = parent.resolve()
+                        root = resolved[parent]
+                        if root in roots or root in destinations:
+                            folder = roots.get(root, root) / folder.name
+                            key = str(folder)
+                    if folder in seen:
                         raise ValueError('The destination already has saved skill metadata.')
+                    seen.add(folder)
                     updated[key] = value
                 return updated
 

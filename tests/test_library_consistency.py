@@ -26,6 +26,9 @@ class LibraryConsistencyTests(unittest.TestCase):
         self.root = self.base / 'skills'
         self.root.mkdir()
         self.state = self.base / 'state'
+        self.enterContext(patch.dict('os.environ', HOME=str(self.base), USERPROFILE=str(self.base),
+                                     CODEX_HOME=str(self.base/'.codex'), CLAUDE_CONFIG_DIR=str(self.base/'.claude'),
+                                     SKILL_DESK_HOME=str(self.state)))
         self.manager = Manager(self.root, None, self.state)
         self.addCleanup(self.manager.temporary.cleanup)
         self.projects = Projects(self.state)
@@ -95,6 +98,35 @@ class LibraryConsistencyTests(unittest.TestCase):
         entries = self.tools.entries()
         self.assertEqual({entry['project'] for entry in entries}, {project, child})
         self.assertTrue(all(entry['favorite'] for entry in entries))
+
+    def test_reconnect_recognizes_parent_aliases_and_checks_destination_aliases(self):
+        # Temp directories can appear under /var and /private/var or an 8.3 name on Windows.
+        import os
+        import subprocess
+        base = self.base / 'canonical'
+        base.mkdir()
+        alias = self.base / 'alias'
+        if os.name == 'nt':
+            subprocess.run(['cmd', '/c', 'mklink', '/J', str(alias), str(base)],
+                           check=True, capture_output=True)
+        else:
+            alias.symlink_to(base, target_is_directory=True)
+        repo, project = self.project('canonical/repo')
+        old = alias / 'repo/.agents/skills/example'
+        self.manager.registry[str(old)] = dict(kind='Existing')
+        self.manager.save()
+        moved = base / 'moved'
+        repo.rename(moved)
+        conflict = alias / 'moved/.agents/skills/example'
+        self.manager.registry[str(conflict)] = dict(kind='Other')
+        self.manager.save()
+        with self.assertRaisesRegex(ValueError, 'metadata'):
+            self.reconnect(project, moved)
+        self.assertEqual(self.manager.registry[str(conflict)], dict(kind='Other'))
+        del self.manager.registry[str(conflict)]
+        self.manager.save()
+        self.reconnect(project, moved)
+        self.assertEqual(self.manager.registry, {str(moved/'.agents/skills/example'): dict(kind='Existing')})
 
     def test_reconnect_cannot_replace_existing_notes_or_change_the_registration_on_error(self):
         repo, project = self.project('repo')
