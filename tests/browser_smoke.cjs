@@ -582,6 +582,7 @@ const [url,fixture,out]=process.argv.slice(2);
   await page.locator('#search').fill('');
  });
  await require('./quick_browser.cjs')({page,checked,fixture,close,out});
+ await require('./insights_browser.cjs')({page,checked,fixture,close,out});
  await checked('No runtime or console errors',async()=>assert.deepEqual(errors,[]));
  }catch(error){fs.writeFileSync(out+'/failure.txt',await page.locator('body').innerText());await page.screenshot({animations:'disabled',path:out+'/failure.png'});throw error;}finally{fs.writeFileSync(out+'/checks.json',JSON.stringify({url,checks,errors},null,2));await browser.close();}
  console.log(JSON.stringify(checks));

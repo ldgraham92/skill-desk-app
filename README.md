@@ -26,7 +26,7 @@ Already using 0.4.0 from the former repository? Your files and settings keep the
 - Press `/` to search, use the arrow keys and Enter to select, and press Escape to return. In narrow windows, open navigation with the menu above the list.
 - Each row represents a name. Select an installed folder before editing or exporting. **Compare copies** is read-only and opens the diff immediately for a pair. **Files** previews local text up to 200 KB. **History** lists recorded installs for that copy.
 - Select the illustration to preview a gallery choice or a custom PNG, JPEG, WebP or SVG up to 5 MB. Artwork is matched by name and shared by copies of that name on this computer. Imports are scaled to a PNG for display. Choose **Automatic** and save to reset. No artwork is added to the skill or package.
-- Choose **Manage copies** for individual folder checkboxes, archived copies and batch reviews. The Library and this view share the same search and filters.
+- Choose **Manage copies** for individual folder checkboxes and batch reviews. Find archived copies in **Library tools**. The Library and this view share the same search and filters.
 
 GitHub imports require Git. The app resolves tree and file links, including branch names with slashes. When a repository has invalid entries or more than 30 skills, search the list and preview up to 30 valid entries at once. You can also browse bundled collections, [import packages](docs/SKILL-PACKAGES.md) or [transfer them directly between devices](docs/NEARBY-SHARING.md).
 
@@ -43,6 +43,8 @@ Installed descriptions come from skill metadata or previously cached guidance. *
 **For you** can sample Codex or Claude Code history. Read and edit every selected excerpt before asking for recommendations. Masking may miss secrets. **Local usage** counts explicit requests locally without sending excerpts to a model. See [agent support](docs/AGENTS-AND-MODELS.md).
 
 ## Look after your library
+
+Open the **Change inbox** for edits and unresolved findings, **Reports → Agent visibility** to explain discovery, and **Library tools → Project kits** to compare a workspace against a portable list of expected skills. Skill actions also include local description tests and the option to acknowledge intentional differences between two copies. See the [maintenance guide](docs/LIBRARY-MAINTENANCE.md) for limits and storage details.
 
 - Use the skill actions menu for notes, tags, quality checks and origins. Select multiple rows to save, export or review an archive. **Context estimate** shows the largest descriptions and shared terms for the chosen agent. Choose **Edit description** to open a draft. Compare and confirm the replacement to archive the previous copy.
 - **Check for skill updates** checks tracked GitHub copies only on request. Review individual changes before replacing. If copies differ, **Sync copies** lets you choose the source, inspect agent-specific differences and archive each replaced copy.

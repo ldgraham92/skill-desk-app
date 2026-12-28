@@ -105,6 +105,7 @@ class Workbench:
             'duplicates': self._duplicates,
             'collections': self._collections,
             'quality': self._quality,
+            'insight-health': self._insight_health,
             'installed-files': self._installed_files,
             'edit-installed': self._edit_installed,
             'provenance': self._provenance,
@@ -206,6 +207,11 @@ class Workbench:
         except Exception:
             self.manager.discard(dict(draft=key))
             raise
+
+    def _insight_health(self, data):
+        """One bounded local pass for the inbox. No user-supplied paths or network checks."""
+        from .library_review import health
+        return health(self.entries(), self.projects.listing())
 
     def _quality(self, data):
         entry=self.entry(data.get('id'));return quality(entry['folder'],data.get('agents') or entry['harnesses'])
