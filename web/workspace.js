@@ -592,7 +592,7 @@ function projectForm() {
 function projectList() {
   showDialog(
     dialogHeader('Your projects') +
-      `<p>Removing a project from this list leaves its repository and installed skills untouched.</p>${projectData.map((p) => `<article class="project-entry"><div><strong>${esc(p.name)}</strong><p class="source-path">${esc(p.path)}</p><small>${p.available ? 'Connected' : 'Unavailable. Restore this location or remove and onboard its new path.'}</small></div><button class="button" data-forget-project="${p.id}">Remove from list</button></article>`).join('') || '<p>No projects yet.</p>'}<button class="button primary" id="onboard-project">Add project</button><p id="form-message" role="alert"></p>`,
+      `<p>Removing a project from this list leaves its repository and installed skills untouched.</p>${projectData.map((p) => `<article class="project-entry"><div><strong>${esc(p.name)}</strong><p class="source-path">${esc(p.path)}</p><small>${p.available ? 'Connected' : 'Unavailable. Reconnect to keep your project notes.'}</small></div>${p.available ? '' : `<button class="button" data-maint-page="projects" data-reconnect-id="${esc(p.id)}">Reconnect project</button>`}<button class="button" data-forget-project="${p.id}">Remove from list</button></article>`).join('') || '<p>No projects yet.</p>'}<button class="button primary" id="onboard-project">Add project</button><p id="form-message" role="alert"></p>`,
   );
 }
 document.addEventListener('submit', async (e) => {

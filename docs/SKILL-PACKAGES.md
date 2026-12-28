@@ -4,8 +4,8 @@ Skill-Desk packages let you transfer complete skills without a hosted service or
 
 ## Export from your first device
 
-1. Open **Manage skills → Add skills → Export package**.
-2. Select the skills to include. **Select all shown** follows the All / Codex / Claude selector.
+1. Select a skill in **Library** and open **Skill actions (•••) → Export package**.
+2. The selected copy starts checked. Review the folders and check any others to include. **Select all shown** follows the current workspace and agent filter.
 3. Choose **Review package** and inspect the file list.
 4. Choose **Save package to Downloads**. Skill-Desk displays the saved path and uses a new filename without overwriting existing files.
 
@@ -16,14 +16,14 @@ Package metadata contains names, provider labels and file checksums. It excludes
 ## Import on your other device
 
 1. Transfer the `.skilldesk.zip` file.
-2. Open **Manage skills → Add skills → Import package** and select it.
-3. Choose the default library, Codex or Claude as the destination.
+2. Open **Add skill → Import a package** and select the file.
+3. Check the workspace and choose the destination library or agent.
 4. Choose **Preview package**, review the instructions and files, then select the skills to install.
 5. Choose **Install selected skills**. Installed entries appear with the **Package Imported** origin.
 
 Existing names are never overwritten. Conflicting entries remain unchecked and disabled. If a package contains separate copies with the same name, the first copy is available and later copies are flagged; export those copies separately to install into different providers. All selected skills go to the destination you choose, regardless of their source provider labels.
 
-Each skill installs independently. If an entry fails, successfully installed entries stay installed and the preview reports the remaining failures. You can remove imported skills through the existing archive-and-restore workflow in the default library. Skills in other provider directories retain the existing read-only management behavior.
+Each skill installs independently. If an entry fails, successfully installed entries stay installed and the preview reports the remaining failures. To archive one copy in a registered personal or project library, select its folder in **Installed copies**, then choose **Skill actions (•••) → Archive skill**. Review the destination. To restore an archived copy, open **Library tools → Archived skills**.
 
 Packages preserve instructions rather than converting them for another provider. Platform-specific scripts, tool names and absolute paths inside instructions may need editing on the destination.
 
@@ -46,7 +46,7 @@ A package supports up to 500 skills, 10,000 files and 100 MB of file content, wi
 
 ## Built-in collections
 
-Open **Manage skills → Discover** to preview AI Hero or PStack. Choose a destination, review the instructions and supporting files, and select the skills to install. Existing names remain blocked. **Save package to Downloads** saves a portable `.skilldesk.zip` without installing it. Both flows work offline because the packages ship with the app.
+Open **Discover** to preview AI Hero or PStack. Choose a destination, review the instructions and supporting files, and select the skills to install. Existing names remain blocked. **Save package to Downloads** saves a portable `.skilldesk.zip` without installing it. Both flows work offline because the packages ship with the app.
 
 The bundled snapshots contain all recursively discovered `SKILL.md` folders under the selected upstream directories:
 
@@ -70,7 +70,7 @@ Review upstream changes before changing the pinned commits. The builder recursiv
 
 ## Recommendations from your usage
 
-Open **Manage skills → For you**. Choose the agent you want to install skills for, Codex or Claude Code, and choose the last 7, 30, or 90 days. That agent reviews only its own history and installs suggestions into the selected personal or project library. It must already be installed and signed in. Switching agents clears the preview so their use cases remain separate.
+Open **For you**. Choose the agent you want to install skills for, Codex or Claude Code, and choose the last 7, 30, or 90 days. That agent reviews only its own history and installs suggestions into the selected personal or project library. It must already be installed and signed in. Switching agents clears the preview so their use cases remain separate.
 
 Choose **Preview usage** to read a bounded sample of local user prompts. Review, edit, or deselect excerpts before asking the agent for recommendations. Skill-Desk masks common credential patterns and home paths, but this cannot remove every private detail. The selected, edited excerpts, bundled skill descriptions, descriptions of skills already available to the agent, and the selected project name are passed to the chosen agent. Project source files are not read for this review. This uses its normal service and usage allowance; it is not necessarily offline inference.
 
@@ -82,13 +82,13 @@ Preview tokens expire after 15 minutes. Previews and recommendation results rema
 
 ## Project repositories
 
-In Manage skills, choose **Add project**, enter a name and the path to an existing local Git repository root, and choose **Add project**. Onboarding registers the location without changing repository files. Git worktrees with a `.git` file are supported. Up to 50 repositories can be registered.
+Open **Project options (•••)** beside the workspace selector above Library. Choose **Add project**, enter a name and the root path of an existing local Git repository, then confirm. Onboarding registers the location without changing repository files. Git worktrees with a `.git` file are supported. Up to 50 repositories can be registered.
 
-Choose the repository in **Working in**, then select **Codex**, **Claude Code**, **OpenCode**, or **Cursor**. The Installed list shows that project's skills for the selected agent. Discover, package imports, GitHub/Markdown imports, and skill creation use that destination. The preview shows the destination before any files are installed. Personal libraries remain available in the dropdown.
+Choose the repository in the workspace selector, then select **Codex**, **Claude Code**, **OpenCode**, or **Cursor**. The Library shows that project's skills for the selected agent. Discover, package imports, GitHub/Markdown imports, and skill creation use that destination. The preview shows the destination before any files are installed. Personal libraries remain available in the dropdown.
 
 Project installs use `.agents/skills/<name>` for Codex, `.claude/skills/<name>` for Claude Code, `.opencode/skills/<name>` for OpenCode, and `.cursor/skills/<name>` for Cursor. See [agent support](AGENTS-AND-MODELS.md) for capabilities and limitations. These match the agents' documented repository locations: [Codex local skills](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills) and [Claude Code skill locations](https://code.claude.com/docs/en/skills#where-skills-live). Skill-Desk does not commit or push the files. Existing files are never overwritten. A personal copy does not block a separately reviewed project install, though the agent's own name-precedence rules still apply.
 
-The destination is checked again at installation. Missing repositories and redirected skill-directory symlinks are rejected. **Manage projects → Remove from list** forgets a repository without deleting its skills or other files. Restore a moved repository to its recorded path, or remove the old entry and onboard the new path. Project skills are displayed as externally managed files; edit or remove them in the repository.
+The destination is checked again at installation. Missing repositories and redirected skill-directory symlinks are rejected. **Manage projects → Remove from list** forgets a repository without deleting its skills or other files. If the repository moved, select the unavailable project and choose **Reconnect project**. Enter the new path, choose **Review reconnection**, check both paths and choose **Apply reviewed change**. This keeps the registration and notes. You can also open **Backup & recovery → Reconnect or relocate**.
 
 Project selection changes the destination, skills compared for overlap, and default history scope. **This project only** includes prompts with matching absolute repository metadata, including subdirectories. Sibling repositories and separately registered worktrees remain separate. Prompts with missing metadata are excluded; the preview explains incomplete or empty samples. Nested repositories are excluded when their Git marker is present locally. **All projects** is an explicit alternative and the default for personal libraries. Changing scope clears the displayed preview. Filtering uses local session metadata, never a guess from prompt text.
 
@@ -102,19 +102,19 @@ After a successful installation, **Put your new skills to work** offers a copyab
 
 ## First-launch walkthrough
 
-The first launch of this guide opens a five-step screenshot walkthrough. Use **Back**, **Next**, **Skip tour**, or **Start exploring**. Completion and skipping are saved locally with app preferences and survive restarts. Escape skips the guide too. **Getting started** in the sidebar reopens it at any time. It does not interrupt an active skill job or preview.
+On first launch, Skill-Desk opens a five-step walkthrough. An empty Library also includes a Code review example. In a narrow window, choose **Preview example** to see it. The example leaves the library unchanged. Use **Back**, **Next**, **Skip tour**, or **Start exploring**. Completion and skipping are saved locally with app preferences and survive restarts. Escape skips the guide too. **Getting started** in the sidebar reopens it at any time. It does not interrupt an active skill job or preview.
 
-The bundled screenshots in `web/walkthrough/` show an isolated example workspace with synthetic usage and simulated recommendations. They are captured at double resolution from the actual app, contain no personal history, and work offline. Recapture them when the corresponding screens change.
+The bundled screenshots in `web/walkthrough/` show an isolated example workspace with synthetic usage and simulated recommendations. They show the running app at 1600 × 1000, contain no personal history and work offline. Recapture them when the corresponding screens change.
 
 ## Project notes and recommendation choices
 
-Use **Project notes** beside the project selector to describe what you use Codex and Claude Code for. The notes are stored separately. The preview shows the selected agent's notes before they are sent for analysis. These notes supplement the history sample; they do not trigger a source-code scan.
+With Codex or Claude Code selected, open **Project options (•••) → Project notes** beside the workspace selector to describe what you use Codex and Claude Code for. The notes are stored separately. The preview shows the selected agent's notes before they are sent for analysis. These notes supplement the history sample; they do not trigger a source-code scan.
 
 On a recommendation, choose **Save for later** or **Not relevant**. A dismissal can include an optional note for future reviews. Choices belong to that agent and destination. Saved and dismissed suggestions are excluded from subsequent reviews there, and preference notes are shown in the next usage preview. Open **Saved & dismissed suggestions** to review a saved skill or reset a choice. Saved suggestions retain the reason and first-step prompt locally, but not the supporting history excerpts.
 
 ## Installation history, undo, and usefulness
 
-Open **Installation history & usefulness** from Installed, or use **Add skills → Installation history**. New installations record their destination, source, agent, and time. Existing installs from earlier releases are not retroactively tracked.
+Choose **History** in the sidebar for all installations. The **History** tab on a skill shows records for the selected copy. New installations record their destination, source, agent, and time. Existing installs from earlier releases are not retroactively tracked.
 
 **Review undo** checks the current installation's identity and file digest. Confirming undo repeats those checks and moves the unchanged copy into Skill-Desk's `install-undo` data directory. Changed, missing, replaced, or redirected copies are preserved. The history entry displays the archived copy's path. Undo never rewrites a project's Git history or removes unrelated repository files.
 
@@ -122,7 +122,7 @@ After trying a skill, choose **Was this useful?** and record Useful, Confusing, 
 
 ## Agent readiness and feedback
 
-**Check agent readiness** is available in Library settings and For you. It checks CLI startup, version, and saved authentication without an inference call. A saved sign-in does not guarantee service availability, current allowance, or compatibility with every CLI setting. Missing and unauthenticated clients have installation links or sign-in commands. Skill-Desk does not start a login flow or change CLI credentials on your behalf.
+**Check agent readiness** is available under **Settings** and **For you**. It checks CLI startup, version, and saved authentication without an inference call. A saved sign-in does not guarantee service availability, current allowance, or compatibility with every CLI setting. Missing and unauthenticated clients have installation links or sign-in commands. Skill-Desk does not start a login flow or change CLI credentials on your behalf.
 
 **Send feedback** prepares a Bug, Idea, or Confusing experience report. The preview contains your text, app version, OS version, and current screen. It does not attach history, project paths, credentials, or logs. Edit the preview, copy it, or open a GitHub issue draft. You submit the issue yourself on GitHub; reports are public when submitted. Longer reports can be copied and pasted into a blank issue. Nothing is sent as background telemetry.
 
@@ -132,7 +132,7 @@ After trying a skill, choose **Was this useful?** and record Useful, Confusing, 
 
 A single-skill preview with a destination conflict offers **Compare with destination copy**. The comparison lists added, removed, and changed files and shows the `SKILL.md` diff. Supporting files appear in the file list; their contents are not executed. Explicitly confirm the comparison to replace the copy. Skill-Desk checks the installed tree again and refuses replacement if it changed after review.
 
-The previous folder is archived before installation. A failed replacement restores it. The archive remains listed under Removed skills. Restore is blocked while another skill occupies the destination; remove or undo the replacement before restoring the previous copy. Linked library locations and linked skill trees cannot be replaced through this flow. Package imports continue to skip conflicts rather than replacing them in bulk.
+The previous folder is archived before installation. A failed replacement restores it. The archive remains listed under **Library tools → Archived skills**. Restore is blocked while another skill occupies the destination; remove or undo the replacement before restoring the previous copy. Linked library locations and linked skill trees cannot be replaced through this flow. Package imports continue to skip conflicts rather than replacing them in bulk.
 
 Repeated installation requests for the same candidate return the completed result. A partially completed package can be retried without creating duplicate installation records. Nearby transfers can be retried after a failed checksum or interrupted connection; successful reception still requires a separate installation preview.
 
@@ -140,6 +140,6 @@ Repeated installation requests for the same candidate return the completed resul
 
 Single-skill previews offer **Edit instructions**, **Revise with agent**, **Compare revision**, and **Save draft locally**. Validation checks metadata and entrypoint references before edits apply. Supporting Markdown may refer to another skill; missing/external links there appear as review warnings. Text files can be previewed up to 200 KB. Binary files are preserved but not rendered.
 
-A successful agent revision creates a separate preview and retains the prior preview. **Add skills → Saved drafts** lists both current-session previews and explicitly saved drafts. Saved drafts survive app restart; unsaved previews and edit history do not. Reopening checks that the destination remains registered. Deleting a saved draft does not remove installed skills.
+A successful agent revision creates a separate preview and retains the prior preview. **Drafts** in the sidebar lists both current-session previews and explicitly saved drafts. Saved drafts survive app restart; unsaved previews and edit history do not. Reopening checks that the destination remains registered. Deleting a saved draft does not remove installed skills.
 
 Installed skill details include **Duplicate as new skill**, **Compare copies**, and **Copy to agents**. Duplication preserves supporting files and asks for a new name. Comparisons identify equal file contents or show an instructions diff and changed file lists. Copying to multiple agents requires reviewing each destination; existing copies are skipped and failed copies can be retried. The copies remain independent.

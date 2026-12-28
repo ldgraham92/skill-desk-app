@@ -1,6 +1,6 @@
 # Agents and models
 
-Skill-Desk uses installed CLI tools and their existing authentication. It does not collect API keys or create provider accounts. Choose **Library settings → Author with** to select a CLI. Choose the destination separately when creating or importing a skill, or in the project selector.
+Skill-Desk uses installed CLI tools and their existing authentication. It does not collect API keys or create provider accounts. Choose **Settings → Author with** to select a CLI. Choose the destination separately when creating or importing a skill, or in the project selector.
 
 | Agent | Personal destination | Project destination | Authoring | History recommendations |
 | --- | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ Readiness checks make no inference requests. OpenCode readiness also checks requ
 
 OpenAI is available through Codex and Anthropic through Claude Code. Other model providers, including DeepSeek, are available through an OpenCode installation already configured to use them. Their account access and billing remain with that CLI and its provider.
 
-For OpenCode or Cursor, **Library settings** includes an optional model field. Copy a model ID from `opencode models` or `agent models`, then choose **Save model**. OpenCode IDs use `provider/model`. An empty value uses the CLI default. Skill-Desk saves the model ID locally, not credentials, and does not switch to a different provider if the requested model fails.
+For OpenCode or Cursor, **Settings** includes an optional model field. Copy a model ID from `opencode models` or `agent models`, then choose **Save model**. OpenCode IDs use `provider/model`. An empty value uses the CLI default. Skill-Desk saves the model ID locally, not credentials, and does not switch to a different provider if the requested model fails.
 
 ## Current boundaries
 
@@ -44,7 +44,7 @@ Publisher signing and macOS notarization remain deferred. Existing updater signa
 
 ## Reliability and history coverage
 
-Library settings now shows a capability table with each CLI's provider relationship and personal/project destinations. A found executable is not a sign-in confirmation. Known user installation directories are checked when a desktop launch has a limited PATH. Invalid saved model settings are ignored; OpenCode model overrides must use `provider/model` form. Inherited API-key environment overrides are removed before authoring; the installed tool retains control of its saved authentication and configuration.
+**Settings** shows a capability table with each CLI's provider relationship and personal/project destinations. A found executable is not a sign-in confirmation. Known user installation directories are checked when a desktop launch has a limited PATH. Invalid saved model settings are ignored; OpenCode model overrides must use `provider/model` form. Inherited API-key environment overrides are removed before authoring; the installed tool retains control of its saved authentication and configuration.
 
 History previews report their check time, discovered/scanned/skipped session counts, contributing sessions, unreadable files, and duplicate records. They rotate excerpts across projects and dates. Large Codex sessions contribute bounded windows from their beginning, middle, and recent end; every gap resets project context until fresh metadata is found. File discovery, read size, and excerpt limits remain bounded, and the UI explains partial results. Project labels come from working-directory metadata and can identify a subdirectory rather than the repository root. These are local conversation samples, not token, billing, or account-limit measurements.
 

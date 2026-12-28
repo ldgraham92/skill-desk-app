@@ -299,7 +299,7 @@ function exampleCommand() {
 function gettingStarted() {
   const project = selectedProject();
   if (project?.available === false)
-    return '<div class="offline-note"><h2>Reconnect your project</h2><p>Open Manage projects and locate the repository. Your personal library is still available.</p></div>';
+    return '<div class="offline-note"><h2>Reconnect your project</h2><p>Choose the new repository path to keep this project’s notes and settings. Your personal library is still available.</p></div>';
   if (manageData.installed.some(scopeMatches) || !lastManage || !lastCatalog) return '';
   const agent = exampleAgent();
   return `<section class="welcome">
@@ -320,7 +320,7 @@ function emptyLibrary() {
     return '<p role="status" class="desk-empty">Reading your library…</p>';
   return `<div class="desk-empty library-empty">${SkillArt.svg('other')}<h2>${offline ? 'Project unavailable' : empty ? 'Your library starts here' : view === 'saved' && !saved.length ? 'No saved skills' : 'No matching skills'}</h2>
  <p>${offline ? 'Reconnect this project to see its skills.' : empty ? 'Import your first skill or preview an example on this computer.' : 'Clear the filters or search for another name.'}</p>
- ${offline ? '<button class="button" id="reconnect-project">Manage projects</button>' : filteredOut ? '<button class="button" id="all-skills">Show all skills</button>' : '<button class="button" id="first-import">Import skill</button><button class="desk-link" id="example-skill">Preview example</button>'}</div>`;
+ ${offline ? '<button class="button" id="reconnect-project" data-maint-page="projects">Reconnect project</button>' : filteredOut ? '<button class="button" id="all-skills">Show all skills</button>' : '<button class="button" id="first-import">Import skill</button><button class="desk-link" id="example-skill">Preview example</button>'}</div>`;
 }
 function render() {
   const previous = $('.skill-list');
@@ -420,7 +420,6 @@ document.addEventListener('click', async (e) => {
         `<div class="example">${SkillArt.svg('review')}</div><p>Review a pull request for bugs, risky changes and missing tests.</p><p>Example prompt for ${esc(harnessLabel(exampleAgent()))}</p><pre class="skill-preview">${esc(exampleCommand())} Review the current changes.</pre><p>This preview is local. No skill has been installed.</p>`,
     );
   if (b.id === 'first-import') $('#import-skill').click();
-  if (b.id === 'reconnect-project') projectList();
   if (b.id === 'all-skills' || b.id === 'clear-active') {
     if (b.id === 'all-skills') view = 'all';
     clearFilters();

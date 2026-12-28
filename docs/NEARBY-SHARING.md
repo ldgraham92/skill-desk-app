@@ -4,7 +4,7 @@ Nearby sharing is built into Skill-Desk on Windows, macOS and Linux. Install Ski
 
 ## Receive on your other device
 
-1. Open **Manage skills → Receive from device**.
+1. Open **Add skill → Receive from a device**.
 2. Leave the window open. It shows a temporary device name, receiver PIN, security code and local address.
 3. When the sender requests a transfer, choose **Accept package** or **Reject**.
 4. After receipt, choose a destination library and **Review received package**.
@@ -14,7 +14,7 @@ Acceptance receives the ZIP into temporary memory. It does not install skills or
 
 ## Send selected skills
 
-1. Open **Manage skills → Export package**.
+1. Select a skill in **Library** and open **Skill actions (•••) → Export package**.
 2. Select the skills, choose **Review package**, and inspect the included files for private content.
 3. Choose **Send to device** and select the receiving device.
 4. Compare the displayed security code with the code on the receiver's screen. Confirm that they match and enter its six-digit PIN.

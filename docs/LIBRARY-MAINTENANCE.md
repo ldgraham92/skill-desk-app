@@ -2,6 +2,14 @@
 
 Use **Library** to select a skill, **Manage copies** to select folders for batch actions and **Backup & recovery** for storage, backup and recovery.
 
+## Choose artwork
+
+Select a skill and click the illustration beside its title. Search the gallery, select an illustration and choose **Save artwork**. To undo a custom choice, select **Automatic** and save again.
+
+Automatic matching uses words in the skill name. For example, `code-review` gets the review icon in the list and a matching drawing in the detail pane. An unknown name gets a generic illustration. Matching runs locally and needs no model or network. The list stays still. The detail illustration respects the system’s reduced motion preference.
+
+**Choose image** accepts PNG, JPEG, WebP and SVG files up to 5 MB and 24 megapixels. Skill-Desk previews a static PNG with a longest side of at most 384 pixels. Saving changes the artwork for every copy with that name on this computer. The original image and skill files stay untouched.
+
 ## Check what an agent can see
 
 Open **Reports → Agent visibility**. Pick a project and agent to see compatible copies, conflicting names and skipped folders. The list uses the currently registered top-level skills. The discovery notes explain how deeper folders may differ. Only a running agent can determine its actual session selection.
