@@ -30,6 +30,12 @@ Already using 0.4.0 from the former repository? Your files and settings keep the
 
 GitHub imports require Git. The app resolves tree and file links, including branch names with slashes. When a repository has invalid entries or more than 30 skills, search the list and preview up to 30 valid entries at once. You can also browse bundled collections, [import packages](docs/SKILL-PACKAGES.md) or [transfer them directly between devices](docs/NEARBY-SHARING.md).
 
+## Quick actions
+
+- Press **Ctrl+K** on Windows or Linux, **⌘K** on macOS, or open **Quick switcher** from the tray. Type a skill name and use the arrow keys to check the agent, folder and prompt before pressing Enter.
+- Choose **Prompt template** in the skill actions menu. For example, save `{{skill}} Review {{branch}} for {{focus area}}.` The command follows the selected agent. Templates are local to this copy. The fields you fill in are used only for the copy operation.
+- Drop a folder containing `SKILL.md`, a Markdown file or a Skill-Desk package. You can also paste a GitHub link outside a text field or use **Add skill → Drop or paste to import**. Check the proposed contents and destination. Dropping a file never installs it.
+
 ## Decide what leaves your machine
 
 Installed descriptions come from skill metadata or previously cached guidance. **Settings** lets you request descriptions in bulk or opt into descriptions for newly discovered skills. The selected CLI receives eligible skill documents. These requests and AI authoring use your agent's allowance. You can pause or cancel a batch.

@@ -45,7 +45,7 @@ WEB_ASSETS = {
     **{'/'+name: (name, 'text/css' if name.endswith('.css') else 'text/javascript')
        for name in ('library.js', 'sync.js', 'exit.js', 'manage.js', 'manage.css', 'workspace.js', 'onboarding.js',
                     'experience.js', 'workbench.js', 'maintenance.js', 'desk-store.js',
-                    'artwork.js', 'artwork.css', 'gallery.js', 'gallery.css', 'desk.js', 'desk.css', 'comparison.css')},
+                    'artwork.js', 'artwork.css', 'gallery.js', 'gallery.css', 'desk.js', 'desk.css', 'comparison.css', 'quick.js', 'quick.css')},
 }
 
 
@@ -547,6 +547,9 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
         if action == 'collection-preview':
             collection = bundled_collections.package(PROJECT, payload.get('collection'))
             payload = dict(payload, data=collection['data'])
+        if action == 'package-preview' and 'folder' in payload:
+            from .folder_import import folder_package
+            payload = folder_package(payload['folder'])
         result = import_package(manager, payload, target_root, conflict_roots, selected_names=payload.get('names') if action == 'collection-preview' else None)
         if action == 'collection-preview':
             manager.drafts[result['draft']]['source'] = result['source'] = collection['source']

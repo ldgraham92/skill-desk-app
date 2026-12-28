@@ -189,9 +189,11 @@ function detail(s, rows) {
       : [harnessFilter];
   const agent = useAgent;
   const state = copyStatus(row);
-  const cmd = skillPrompt(s, agent).trim();
+  const template = window.QuickSkills?.prompt(s, agent);
+  const cmd = template ?? skillPrompt(s, agent).trim();
   const more = `<details class="action-menu"><summary aria-label="Skill actions" class="icon-control">${symbol('more')}</summary><div class="action-popover">
  <button data-art-edit="${esc(s.name)}">Change artwork</button>
+ <button id="prompt-template" data-id="${id}" data-agent="${agent}">Prompt template…</button>
  <button data-maint-notes="${id}">Notes and tags</button>
  <button data-maint-provenance="${id}">Origin and updates</button>
  <button data-maint-quality="${id}">Check quality</button>
@@ -205,7 +207,7 @@ function detail(s, rows) {
    s.error
      ? `<p class="form-error">${esc(s.error)}</p>`
      : `<label class="use-agent">Use with ${symbol(agent)}<select id="use-agent">${agents.map((h) => `<option value="${h}" ${agent === h ? 'selected' : ''}>${esc(harnessLabel(h))}</option>`).join('')}</select></label>
- <div class="command"><pre id="exact-command">${esc(cmd)}</pre><button class="button primary" data-copy="${id}" data-agent="${agent}">${symbol('copy')} Copy prompt</button></div>`
+ <div class="command"><pre id="exact-command">${esc(cmd)}</pre><button class="button primary" data-copy="${id}" data-agent="${agent}">${symbol('copy')} ${template?.includes('{{') ? 'Fill in prompt' : 'Copy prompt'}</button></div>`
  }
  <section class="desk-block"><div class="block-title"><h2>Installed copies</h2>${state ? `<span class="signal">ⓘ &nbsp;${state}</span>` : ''}</div>
  ${rows
@@ -468,3 +470,6 @@ document.addEventListener('keydown', (e) => {
   items[Math.min(items.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
 });
 render();
+window.addEventListener('skilldesk-templates', () => {
+  if (isLibrary()) refreshView(render);
+});
