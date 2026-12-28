@@ -155,7 +155,7 @@ class Upstream:
             snapshot=Path(manager.temporary.name)/('upstream-'+token);shutil.copytree(selected,snapshot)
             review=dict(id=token,folder=str(folder),expected=expected,commit=commit,previous=origin['commit'],ref=ref or record.get('pin') or origin.get('ref',''),
                         changes=changes,conflicts=conflicts,renames=renames,upToDate=not changes,localChanges=local!=base)
-            self.previews[token]=dict(review=review,merged=merged,local=local,remote=remote,snapshot=snapshot,origin=origin)
+            self.previews[token]=dict(review=review,merged=merged,local=local,remote=remote,snapshot=snapshot,origin=origin,record=record)
             return review
 
     def prepare(self,data):
@@ -163,6 +163,8 @@ class Upstream:
         row=self.previews.get(data.get('id'))
         if not row:raise ValueError('Update review expired. Check again.')
         review=row['review'];folder=Path(review['folder'])
+        if self.manager.registry.get(str(folder)) != row['record']:
+            raise ValueError('Installation tracking changed after update review. Check again.')
         if tree_digest(folder)!=review['expected']:raise ValueError('Installed files changed after update review.')
         choices=data.get('resolutions',{})
         if not isinstance(choices,dict):raise ValueError('Choose how to resolve each conflicting file.')
@@ -184,12 +186,15 @@ class Upstream:
                 # Preserve installed executable modes where the file survives.
                 original=folder/name if (folder/name).is_file() else row['snapshot']/name
                 if original.is_file():path.chmod(original.stat().st_mode & 0o777)
-            validate_folder(root)
+            if validate_folder(root)['name'] != folder.name:
+                raise ValueError('The updated skill name no longer matches this folder. Import it separately.')
             result=self.manager.stage([root],'Repo Installed',row['origin']['repo']+'@'+review['commit']+':'+row['origin']['path'],folder.parent,[folder.parent])
             draft=self.manager.drafts[result['draft']]
             draft['upstream']={'0':dict(row['origin'],commit=review['commit'],ref=review['ref'])}
             draft['baselines']={'0':row['snapshot']}
             draft['updateExpected']=review['expected']
+            # Keep later draft edits and file revisions bound to the reviewed copy.
+            draft['editTarget']=[folder.name, review['expected']]
             result['updateReview']=review
             return result
 

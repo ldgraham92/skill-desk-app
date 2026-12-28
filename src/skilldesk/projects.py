@@ -1,10 +1,15 @@
 """Persist explicitly onboarded repositories without modifying their contents."""
-import json
+import hashlib
 from .durable_state import StateFile
 from pathlib import Path
 import secrets
 import threading
 from .agents import LABELS, PROJECT_FOLDERS
+
+
+def library_prefix(root):
+    """Stable catalog ID prefix for a specific non-default library."""
+    return 'library-' + hashlib.sha256(str(root).encode()).hexdigest()[:16] + '--'
 
 
 def project_destination(path, agent):

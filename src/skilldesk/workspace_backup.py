@@ -148,11 +148,19 @@ class WorkspaceBackup:
         if not row:raise ValueError('Restore review expired.')
         selections=data.get('selections')
         if not isinstance(selections,list) or not selections:raise ValueError('Select items to restore.')
-        results=[];seen=set()
+        # Reject malformed or duplicate selections before applying any item.
+        # Otherwise restoring one setting can succeed without notifying the
+        # caller that a restart is required.
+        seen=set()
         for choice in selections:
-            index=choice.get('index')
-            if not isinstance(index,int) or index in seen or not 0<=index<len(row['objects']):raise ValueError('Invalid restore selection.')
-            seen.add(index);obj=row['objects'][index];dest=Path(obj['destination']);kind=obj['kind'];source=row['base']/str(index)
+            index=choice.get('index') if isinstance(choice,dict) else None
+            if type(index) is not int or index in seen or not 0<=index<len(row['objects']):
+                raise ValueError('Invalid restore selection.')
+            seen.add(index)
+        results=[]
+        for choice in selections:
+            index=choice['index']
+            obj=row['objects'][index];dest=Path(obj['destination']);kind=obj['kind'];source=row['base']/str(index)
             try:
                 if obj.get('done'):results.append(dict(index=index,status='already restored'));continue
                 if obj.get('needsDestination') or (kind=='skill' and allowed_roots is not None and dest.parent not in allowed_roots):
@@ -164,12 +172,20 @@ class WorkspaceBackup:
                 if current is not None and choice.get('replace') is not True:raise ValueError('Review and choose replacement for this existing destination.')
                 if kind=='setting':
                     operation=self.manager.transactions.begin_file('restore-settings',dest,source/dest.name)
-                    atomic_bytes(dest,(source/dest.name).read_bytes())
-                    self.manager.transactions.phase(operation,'complete')
                 else:
                     content=source/'skill' if kind=='skill' else source
                     operation=self.manager.transactions.begin('workspace-restore',dest,content,self.manager.registry.get(str(dest),{}))
-                    if dest.exists():
+                # Copying the recovery trees may have taken a while. Check both
+                # sides against the original preview again before displacing files.
+                measure = digest if kind=='setting' else tree_digest
+                if (tree_digest(source)!=obj['sourceDigest'] or operation['before']!=current
+                        or dest.is_symlink() or str(dest.parent.resolve())!=obj['resolvedParent']
+                        or (measure(dest) if dest.exists() else None)!=current):
+                    raise ValueError('Files changed while preparing recovery. Review the backup again.')
+                if kind=='setting':
+                    atomic_bytes(dest,(source/dest.name).read_bytes())
+                else:
+                    if current is not None:
                         displaced=self.manager.state/'transactions'/operation['id']/'displaced'
                         shutil.move(str(dest),str(displaced))
                     dest.parent.mkdir(parents=True,exist_ok=True)
@@ -185,7 +201,7 @@ class WorkspaceBackup:
                         else:origin.pop('baseline',None)
                         self.manager.registry[str(dest)]=origin
                         self.manager.save()
-                    self.manager.transactions.phase(operation,'complete')
+                self.manager.transactions.phase(operation,'complete')
                 obj['done']=True;results.append(dict(index=index,status='restored'))
             except Exception as error:results.append(dict(index=index,status='failed',message=str(error)))
         return dict(results=results,restartRequired=any(r['status']=='restored' and row['objects'][r['index']]['kind']=='setting' for r in results))

@@ -421,35 +421,95 @@ class Workbench:
         if row:shutil.rmtree(row['base'])
         return dict(discarded=bool(row))
 
-    def _project_reconnect_preview(self, data):
+    def _reconnect_roots(self, project, target):
+        from .agents import PROJECT_FOLDERS
         from .projects import project_destination
-        from .agents import LABELS
-        project=self.projects.get(data.get('id'));path=Path(str(data.get('path',''))).expanduser().resolve()
-        for agent in LABELS:project_destination(path,agent)
-        if any(p['path']==str(path) and p['id']!=project['id'] for p in self.projects.listing()):raise ValueError('This repository is already registered.')
-        token=uuid.uuid4().hex;self.moves[token]=dict(kind='project',project=project,path=str(path))
-        return dict(id=token,old=project['path'],new=str(path),name=project['name'])
+        if any(Path(p['path']) == target and p['id'] != project['id']
+               for p in self.projects.listing()):
+            raise ValueError('This repository is already registered.')
+        return {Path(project['path']) / folder / 'skills': project_destination(target, agent)
+                for agent, folder in PROJECT_FOLDERS.items()}
+
+    def _project_reconnect_preview(self, data):
+        project = self.projects.get(data.get('id'))
+        raw = data.get('path')
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValueError('Enter the new repository path.')
+        path = Path(raw.strip()).expanduser().resolve()
+        self._reconnect_roots(project, path)
+        token = uuid.uuid4().hex
+        self.moves[token] = dict(kind='project', project=project, path=str(path))
+        return dict(id=token, old=project['path'], new=str(path), name=project['name'])
 
     def _project_reconnect(self, data):
+        from .projects import library_prefix
+        from .desk_preferences import reconnect_records
         manager = self.manager
-        from .projects import project_destination
-        from .agents import LABELS
-        row=self.moves.get(data.get('id'))
-        if not row or row['kind']!='project':raise ValueError('Reconnect preview expired.')
-        for agent in LABELS:project_destination(row['path'],agent)
-        project=self.projects.get(row['project']['id'])
-        if project!=row['project']:raise ValueError('Project registration changed. Review it again.')
-        for item in self.projects.items:
-            if item['id']==project['id']:item['path']=row['path']
-        self.projects.save()
-        old=Path(project['path']);new=Path(row['path'])
-        for key in list(manager.registry):
-            if Path(key).resolve().is_relative_to(old.resolve()):manager.registry[str(new/Path(key).resolve().relative_to(old.resolve()))]=manager.registry.pop(key)
-        manager.save()
-        for key in list(self.library.data['skills']):
-            if Path(key).resolve().is_relative_to(old.resolve()):self.library.data['skills'][str(new/Path(key).resolve().relative_to(old.resolve()))]=self.library.data['skills'].pop(key)
-        self.library.store.save(self.library.data)
-        self.catalog.roots=[p for p in self.catalog.roots if not p.resolve().is_relative_to(old.resolve())]+self.projects.roots();self.catalog.refresh(generate=False)
+        row = self.moves.get(data.get('id'))
+        if not row or row['kind'] != 'project':
+            raise ValueError('Reconnect preview expired.')
+        with manager.lock, self.projects.lock:
+            project = self.projects.get(row['project']['id'])
+            if project != row['project']:
+                raise ValueError('Project registration changed. Review it again.')
+            roots = self._reconnect_roots(project, Path(row['path']))
+            if any(draft.get('target_root') in roots for draft in manager.drafts.values()):
+                raise ValueError('Finish or discard this project’s previews before reconnecting.')
+
+            # Only rekey installations directly in this project's agent roots.
+            # A nested repository can be registered and maintained independently.
+            def remap(records):
+                updated = {}
+                for key, value in records.items():
+                    folder = Path(key)
+                    if folder.parent in roots:
+                        key = str(roots[folder.parent] / folder.name)
+                    if key in updated:
+                        raise ValueError('The destination already has saved skill metadata.')
+                    updated[key] = value
+                return updated
+
+            registry = remap(manager.registry)
+            organization = dict(self.library.data, skills=remap(self.library.data['skills']))
+            projects = [dict(item, path=row['path']) if item['id'] == project['id'] else item
+                        for item in self.projects.items]
+            prefs = StateFile(manager.state/'preferences.json', {})
+            preferences = dict(prefs.value)
+            if 'saved' in preferences:
+                saved = preferences['saved']
+                if not isinstance(saved, list) or not all(isinstance(key, str) for key in saved):
+                    raise ValueError('Repair the Saved list before reconnecting.')
+                for old, new in roots.items():
+                    prefix = library_prefix(old)
+                    saved = [library_prefix(new) + key[len(prefix):] if key.startswith(prefix)
+                             else key for key in saved]
+                preferences['saved'] = list(dict.fromkeys(saved))
+
+            # Prepare all records before publishing a new registration. Restore
+            # earlier writes if a later store refuses its optimistic revision.
+            changes = [(manager.registry_store, registry), (self.library.store, organization),
+                       (prefs, preferences), *reconnect_records(manager.state, roots),
+                       (self.projects.store, projects)]
+            applied = []
+            try:
+                for store, value in changes:
+                    if store.error:
+                        raise ValueError(store.error)
+                    previous = store.value
+                    if value != previous:
+                        store.save(value)
+                        applied.append((store, previous))
+            except Exception:
+                for store, previous in reversed(applied):
+                    store.save(previous)
+                raise
+            manager.registry = manager.registry_store.value
+            self.library.data = self.library.store.value
+            self.projects.items = self.projects.store.value
+            remaining = [p for p in self.catalog.roots if p not in roots]
+            self.catalog.roots = list(dict.fromkeys(remaining + self.projects.roots()))
+            self.moves.pop(data['id'])
+        self.catalog.refresh(generate=False)
         return dict(reconnected=True)
 
     def _relocate_preview(self, data):
