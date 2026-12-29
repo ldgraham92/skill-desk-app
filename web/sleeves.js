@@ -117,7 +117,7 @@ window.Sleeves = (() => {
     ['import', 'Import skills', 'upload'],
     ['drafts', 'Drafts', 'folder-pen'],
     ['discover', 'Discover', 'compass'],
-    ['updates', 'Updates', 'refresh-cw'],
+    ['updates', 'Skill updates', 'refresh-cw'],
     ['share', 'Share', 'share'],
     ['projects', 'Projects & agents', 'layers'],
     ['settings', 'Settings', 'settings'],
@@ -787,7 +787,7 @@ window.Sleeves = (() => {
             )
             .join('');
     page(
-      '<section class="rr-up"><div class="rr-title"><h1>Updates</h1>' +
+      '<section class="rr-up"><div class="rr-title"><h1>Skill updates</h1>' +
         btn('check', 'Check for updates', 'refresh-cw') +
         '</div>' +
         '<p class="rr-note">Check tracked repositories or choose a newer Claude export in Origin and updates. Changes require review.</p>' +

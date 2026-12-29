@@ -43,6 +43,14 @@ for ($attempt=1; $attempt -le 2; $attempt++) {
     if (!$ready) { throw 'Updater opened but its native status never rendered' }
     Write-Output "Attempt ${attempt}: updater content and native status rendered"
     $updater.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+    if ($attempt -eq 1) {
+        # Reopen from the other layout and exercise the same management tools.
+        $library = Wait-Control $main @('Library menu')
+        $library.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        $detailed = Wait-Control $main @('Detailed view')
+        $detailed.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        $null = Wait-Control $main @('Manage copies')
+    }
 }
 $manage = Wait-Control $main @('Manage copies')
 $manage.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()

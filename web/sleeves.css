@@ -228,6 +228,19 @@ body:has(#sl-app:not([hidden])) #toast {
 .sd-icon:hover {
   background: var(--line);
 }
+#sl-app-updates[data-pending] {
+  position: relative;
+}
+#sl-app-updates[data-pending]::after {
+  content: '';
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
 .sd-tools .sd-icon svg {
   width: clamp(19px, 2cqw, 28px);
   height: auto;

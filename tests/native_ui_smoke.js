@@ -14,7 +14,10 @@
   assert(navigator.userAgent.includes('AppleWebKit'),'Native WebKit renderer');
   await wait(()=>q('#sl-app .sl-shelf')&&!q('#sl-app').hidden,'cover library');
   assert(q('#sl-picker')&&q('#sl-menu'),'Native cover navigation');
+  await wait(()=>q('#sl-app-updates')?.getClientRects().length,'visible native updates in Cover view');
+  assert(!q('#app-updates')?.getClientRects().length,'Only the cover updater is visible');
   await click('#sl-picker');await click('#sl-classic-link');await wait(()=>!q('.shell').hidden,'detailed view');
+  assert(q('#app-updates')?.getClientRects().length && !q('#sl-app-updates').getClientRects().length,'Only the detailed updater is visible');
   await click('[data-view="manage"]');await click('#add-skills-menu summary');await click('#import-skill');
   fill('#md-content','---\nname: native-review\ndescription: Verify native WebKit maintenance interactions locally.\n---\n# Native example\nKeep this instruction.');
   await click('#import-form button[type="submit"]');await wait(()=>q('#install-draft'),'import preview');
