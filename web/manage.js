@@ -230,6 +230,7 @@ async function loadManage(background = false) {
     manageData = next;
     window.SkillInsights?.observe(next.installed);
     const changed = signature !== lastManage;
+    if (changed) window.Sleeves?.catalogChanged();
     if (changed && typeof installedWorkspace === 'function') searchKey = '';
     if (!modal.open && changed) {
       lastManage = signature;

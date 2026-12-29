@@ -1525,9 +1525,32 @@ body[data-ui='demo'] select {
     <link rel="stylesheet" href="/comparison.css" />
     <link rel="stylesheet" href="/quick.css" />
     <link rel="stylesheet" href="/insights.css" />
+    <link rel="stylesheet" href="/sleeves.css" />
+    <link rel="stylesheet" href="/sleeve-covers.css" />
+    <link rel="stylesheet" href="/sleeve-editor.css" />
   </head>
   <body data-ui="app">
     <a class="skip" href="#content">Skip to content</a>
+    <div id="sl-app" hidden>
+      <div id="sl-notices"></div>
+      <div class="sd-stage">
+        <header class="sd-top">
+          <button class="sd-brand" title="Return to covers" data-sl="home">
+            <svg class="sd-mark" width="46" height="37" viewBox="0 0 56 42" fill="none" aria-hidden="true"><path d="M2 21h7q2 0 3-5l2-7q2-6 4 3l4 24q2 8 4-1l4-29q2-8 4 0l4 22q1 7 4 0l3-10q2-6 4 0l1 3h5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <strong>Skill-Desk</strong>
+          </button>
+          <div class="sd-tools">
+            <button class="sd-picker" id="sl-picker" aria-label="Library menu" aria-expanded="false" aria-controls="sl-menu">Library</button>
+            <button class="sd-icon" data-sl="search" aria-label="Search skills" title="Search skills"></button>
+            <button class="sd-icon" aria-label="Switch theme" data-theme-toggle></button>
+          </div>
+          <div class="sd-clickout" hidden></div>
+          <nav id="sl-menu" class="sd-menu" aria-label="Library navigation" hidden></nav>
+        </header>
+        <div class="sd-return" hidden><button id="sl-back">Back</button></div>
+        <div id="sl-page" tabindex="-1"></div>
+      </div>
+    </div>
     <div class="shell">
       <button id="nav-shade" tabindex="-1" aria-label="Dismiss navigation" hidden></button>
       <aside class="sidebar" id="navigation" aria-label="Navigation">
@@ -1538,6 +1561,7 @@ body[data-ui='demo'] select {
         </div>
         <div id="desk-scope"></div>
         <nav class="nav" aria-label="Library" id="mainnav">
+          <button id="sl-home" data-symbol="library">Cover view</button>
           <button data-view="all" data-symbol="library">Library <span id="total"></span></button>
           <button data-view="saved" data-symbol="saved">Saved</button>
           <button data-manage-tab="discover" data-symbol="discover">Discover</button>
@@ -1642,6 +1666,10 @@ body[data-ui='demo'] select {
     <script src="/quick.js"></script>
     <script src="/insights.js"></script>
     <script type="module" src="/nearby-qr.js"></script>
+    <script src="/sleeve-icons.js"></script>
+    <script src="/sleeve-covers.js"></script>
+    <script src="/sleeve-editor.js"></script>
+    <script src="/sleeves.js"></script>
     <script src="/sync.js"></script>
   </body>
 </html>

@@ -108,7 +108,8 @@ async function syncCatalog() {
     if (signature !== lastCatalog) {
       lastCatalog = signature;
       skills.splice(0, skills.length, ...data.skills);
-      gallery.load(skills);
+      gallery.load(skills).then(() => window.Sleeves?.artLoaded());
+      window.Sleeves?.catalogChanged();
       if (view !== 'manage') refreshView(render);
     }
     const footer = document.querySelector('.sidebar footer');

@@ -99,6 +99,9 @@ module.exports = async function personalCheck(browser, fixture, python) {
       const errors = [];
       page.on('pageerror', (error) => errors.push(error.message));
       await page.goto(address);
+    await page.locator('#sl-picker').click();
+    await page.locator('#sl-classic-link').click();
+    await page.locator('.shell').waitFor();
       if (seeded)
         await page.locator('#desk-summary').filter({ hasText: '2 skills · 2 copies' }).waitFor();
       else await page.locator('#first-import').waitFor();

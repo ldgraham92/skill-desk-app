@@ -40,7 +40,9 @@ def main():
                 with urllib.request.urlopen(url+path, timeout=5) as response: return response.read()
             page=get('/')
             assert b'/manage.js' in page and b'/experience.js' in page and b'/onboarding.js' in page
-            for asset in ['/library.js','/experience.js','/workspace.js','/onboarding.js','/workbench.js','/maintenance.js','/walkthrough/library.png','/walkthrough/first-step.png']:
+            for asset in ['/library.js','/experience.js','/workspace.js','/onboarding.js','/workbench.js','/maintenance.js','/walkthrough/library.png','/walkthrough/first-step.png',
+                          '/sleeves.js','/sleeves.css','/sleeve-editor.css','/sleeve-editor.js','/sleeve-icons.js',
+                          '/sleeve-covers.js','/sleeve-covers.css','/sleeves.webp','/inter-latin.woff2']:
                 assert get(asset), asset
             assert json.loads(get('/api/release'))['version']==VERSION
             assert len(json.loads(get('/api/collections')))==2

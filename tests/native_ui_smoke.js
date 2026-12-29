@@ -12,6 +12,9 @@
   await wait(()=>window.skillDeskToken&&q('[data-view="manage"]'),'app scripts');
   assert(window.skillDeskMode==='test','Synthetic test instance');
   assert(navigator.userAgent.includes('AppleWebKit'),'Native WebKit renderer');
+  await wait(()=>q('#sl-app .sl-shelf')&&!q('#sl-app').hidden,'cover library');
+  assert(q('#sl-picker')&&q('#sl-menu'),'Native cover navigation');
+  await click('#sl-picker');await click('#sl-classic-link');await wait(()=>!q('.shell').hidden,'detailed view');
   await click('[data-view="manage"]');await click('#add-skills-menu summary');await click('#import-skill');
   fill('#md-content','---\nname: native-review\ndescription: Verify native WebKit maintenance interactions locally.\n---\n# Native example\nKeep this instruction.');
   await click('#import-form button[type="submit"]');await wait(()=>q('#install-draft'),'import preview');

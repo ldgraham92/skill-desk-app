@@ -88,6 +88,28 @@ def transfer(sender, receiver, export):
     assert not sender.post('nearby-status')['active']
 
 
+def check_editor(instance):
+    """Use the exact packaged helper and synthetic personal copy on each platform."""
+    for asset in ('sleeves.js', 'sleeve-covers.js', 'sleeve-icons.js', 'sleeve-editor.js',
+                  'sleeves.css', 'sleeve-covers.css', 'sleeve-editor.css', 'inter-latin.woff2', 'sleeves.webp'):
+        with urllib.request.urlopen(instance.url + '/' + asset, timeout=10) as response:
+            assert response.read() == (ROOT / 'web' / asset).read_bytes(), asset
+    fields = instance.post('workbench', dict(op='editor-open', id=NAME, mode='copy'))
+    fields.update(target='shared', body=fields['body'] + 'Check the desktop preview.\n')
+    instance.post('workbench', dict(op='editor-save', **fields))
+    staged = instance.post('workbench', dict(op='editor-preview', **fields))
+    target = instance.root / fields['name']
+    assert not target.exists()
+    candidate, = staged['candidates']
+    instance.post('install', dict(draft=staged['draft'], candidate=candidate['candidate'],
+                                  reviewDigest=candidate['treeDigest']))
+    assert b'Check the desktop preview.' in (target / 'SKILL.md').read_bytes()
+    assert (target / 'notes.md').read_bytes() == FILES['notes.md']
+    assert (target / 'refs/example.bin').read_bytes() == FILES['refs/example.bin']
+    instance.post('workbench', dict(op='editor-delete', id=NAME, mode='copy'))
+    print('Packaged editor staged a separate copy and preserved its supporting files.')
+
+
 def main(binary=None):
     # Never route local controller requests through a configured network proxy.
     urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler({})))
@@ -109,6 +131,7 @@ def main(binary=None):
             transfer(sender, first, export)
             assert not list(second.root.iterdir())
             transfer(sender, second, export)
+            check_editor(sender)
         for instance in instances:
             assert instance.process.returncode == 0
             instance.check_originals()

@@ -94,6 +94,7 @@ async function copy(id, agent, button) {
     if (!navigator.clipboard) throw Error();
     await navigator.clipboard.writeText(text);
     confirmed();
+    return true;
   } catch {
     let el = document.createElement('textarea');
     el.value = text;
@@ -107,8 +108,10 @@ async function copy(id, agent, button) {
     } catch {}
     el.remove();
     button?.focus();
-    if (ok) confirmed();
-    else {
+    if (ok) {
+      confirmed();
+      return true;
+    } else {
       toast('Copy unavailable. Select the prompt text and copy it.');
       let p = document.querySelector('#exact-command');
       if (p) {
@@ -161,6 +164,7 @@ document.addEventListener('click', async (e) => {
         return;
       }
       saved = next;
+      window.dispatchEvent(new Event('skilldesk-bookmarks'));
       if (isLibrary()) refreshView(render);
       toast('Saved list updated');
     });
