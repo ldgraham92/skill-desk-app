@@ -9,6 +9,7 @@ import uuid
 from .agents import in_claude_sync
 from .durable_state import StateFile,atomic_json,digest
 from .experience import tree_digest
+from .editor import Editor
 from .library_tools import LibraryTools,quality
 from .upstream import is_claude_export
 from .workspace_backup import WorkspaceBackup
@@ -18,6 +19,7 @@ class Workbench:
     def __init__(self,manager,catalog,projects,recommendations):
         self.manager,self.catalog,self.projects,self.recommendations=manager,catalog,projects,recommendations
         self.library=LibraryTools(manager.state)
+        self.editor = Editor(self)
         self.backup=WorkspaceBackup(manager)
         self.history=StateFile(manager.state/'history-options.json',{})
         self.history.value.setdefault('projects',[]);self.history.value.setdefault('locations',[])
@@ -114,6 +116,11 @@ class Workbench:
             'insight-health': self._insight_health,
             'installed-files': self._installed_files,
             'edit-installed': self._edit_installed,
+            'editor-open': self.editor.open,
+            'editor-save': self.editor.save,
+            'editor-delete': self.editor.delete,
+            'editor-drafts': self.editor.drafts,
+            'editor-preview': self.editor.preview,
             'provenance': self._provenance,
             'pin': self._pin,
             'upstream-baseline': self._upstream_baseline,
