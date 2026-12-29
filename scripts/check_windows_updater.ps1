@@ -45,11 +45,20 @@ for ($attempt=1; $attempt -le 2; $attempt++) {
     $updater.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
     if ($attempt -eq 1) {
         # Reopen from the other layout and exercise the same management tools.
+        Write-Output 'Opening the Library menu on the cover screen.'
         $library = Wait-Control $main @('Library menu')
-        $library.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        # WebView2 exposes buttons with aria-expanded as disclosure controls.
+        $pattern = $null
+        if ($library.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) {
+            $pattern.Expand()
+        } else {
+            $library.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        }
         $detailed = Wait-Control $main @('Detailed view')
+        Write-Output 'Choosing Detailed view in the open menu.'
         $detailed.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
         $null = Wait-Control $main @('Manage copies')
+        Write-Output 'Detailed view rendered the management tools.'
     }
 }
 $manage = Wait-Control $main @('Manage copies')
