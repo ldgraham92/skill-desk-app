@@ -369,11 +369,16 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
         result={'recorded':True}
         return result
 
+    # An editor autosave only touches local working text. It must not trigger
+    # a catalogue refresh or wait for an unrelated generation job.
+    local_actions = {'overview', 'search', 'insight-health', 'installed-files',
+                     'editor-open', 'editor-save', 'editor-delete', 'editor-drafts'}
+
     def post_workbench(action, payload):
-        read_only = payload.get('op') in {'overview', 'search', 'insight-health', 'installed-files'}
-        if manager.busy and not read_only:raise ValueError('Wait for the running job before changing the library.')
+        local = payload.get('op') in local_actions
+        if manager.busy and not local:raise ValueError('Wait for the running job before changing the library.')
         result=workbench.handle(payload)
-        if not read_only: changed.set()
+        if not local: changed.set()
         return result
 
     def post_provider_models(action, payload):
@@ -970,7 +975,7 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
                     if handler is None:
                         self.json_reply(404, {'error': 'Unknown action'}); return
                     result = handler(action, payload)
-                if action != 'desk-preference' and not action.startswith('exit-') and (action != 'workbench' or payload.get('op') not in {'overview','search','installed-files','insight-health'}):
+                if action != 'desk-preference' and not action.startswith('exit-') and (action != 'workbench' or payload.get('op') not in local_actions):
                     catalog.notify()
                 self.json_reply(200, result)
             except Exception as e:
