@@ -108,6 +108,16 @@ module.exports = async function quickChecks({ page, checked, fixture, close, out
       await edit.fill('{{skill}} Review {{branch}} for {{focus area}}. Repeat {{branch}}.');
       await page.locator('#quick-template [type=submit]').click();
       await waitClosed();
+      // Reproduce a fast preference read while the last renderer script is in flight.
+      await page.route(
+        '**/sync.js',
+        async (route) => {
+          await page.waitForFunction(() => !!window.QuickSkills);
+          await page.evaluate(() => window.dispatchEvent(new CustomEvent('skilldesk-templates')));
+          await route.continue();
+        },
+        { times: 1 },
+      );
       await page.reload();
       await row.click();
       await setClipboard();

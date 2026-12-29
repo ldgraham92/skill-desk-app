@@ -139,6 +139,13 @@ async function syncCatalog() {
       'Server disconnected. Showing last loaded skills.';
   }
 }
+// Templates may finish loading before this script. The initial render already
+// reads them. Subscribe to later changes only once refreshView is available.
+for (const event of ['skilldesk-templates', 'skilldesk-insights']) {
+  window.addEventListener(event, () => {
+    if (isLibrary()) refreshView(render);
+  });
+}
 // Boot only once the dialog handlers, renderer and focus restoration are ready.
 render();
 loadProjects().catch((e) => toast(e.message));
