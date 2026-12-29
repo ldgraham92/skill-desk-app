@@ -233,11 +233,6 @@ window.Sleeves = (() => {
       clean = null;
       if (banner) $('.topbar').before(banner);
       $('.topbar').after(jobBanner);
-      if (current && get(current)) {
-        selected = current;
-        clearFilters();
-        view = 'all';
-      }
       render();
       $('#sl-home').focus({ preventScroll: true });
     } else {
@@ -258,7 +253,14 @@ window.Sleeves = (() => {
     } catch (error) {
       toast(error.message);
     }
+    // Hand off a selection only on an explicit layout switch. During startup a
+    // late layout preference must not reset the view restored by recoverLibrary.
     if (!classic) current = selected;
+    else if (current && get(current)) {
+      selected = current;
+      clearFilters();
+      view = 'all';
+    }
     layout(classic);
   }
   $('#sl-home').onclick = () => switchLayout(false);
@@ -356,7 +358,9 @@ window.Sleeves = (() => {
   }
   function syncRows() {
     if (!ready || root.hidden || ed.active() || switching) return;
-    if (isHome() || ['list', 'search', 'saved', 'updates'].includes(here().view)) {
+    if (here().view === 'detail' && here().tab === 'History') {
+      draw().catch(notify);
+    } else if (isHome() || ['list', 'search', 'saved', 'updates'].includes(here().view)) {
       if (here().view === 'search' || here().view === 'list' || here().view === 'saved') {
         if ($('#sl-results')) paintResults(here());
       } else if (isHome() && stage.querySelector(':focus')) {

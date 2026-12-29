@@ -152,6 +152,41 @@ module.exports = async ({ page, checked, close }) => {
     },
   );
 
+  await checked('A late layout preference keeps the recovered collection and target', async () => {
+    await page.evaluate(() => select(skills.find(scopeMatches).id));
+    await page.locator('.sidebar [data-manage-tab="discover"]').click();
+    const collection = page.locator('[data-open-collection]').first();
+    const id = await collection.getAttribute('data-open-collection');
+    await collection.click();
+    await page.locator('#collection-target').selectOption('cursor');
+    await page.evaluate(() => window.rememberLibrary());
+    let release;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const delayLayout = async (route) => {
+      if (route.request().postDataJSON()?.keys?.includes('library.layout')) await gate;
+      await route.continue();
+    };
+    await page.route('**/api/desk-preference', delayLayout);
+    try {
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(
+        () => skills.length && document.querySelector('#collection-target'),
+      );
+      release();
+      await page.locator('#sl-home:focus').waitFor();
+      assert.equal(await page.evaluate(() => view), 'manage');
+      assert.equal(await page.evaluate(() => activeCollection), id);
+      assert.equal(await page.locator('#collection-target').inputValue(), 'cursor');
+      assert.equal(await page.locator('[data-collection-skill]:checked').count(), 0);
+      await page.locator('[data-view=all]').click();
+    } finally {
+      release();
+      await page.unroute('**/api/desk-preference', delayLayout);
+    }
+  });
+
   await checked('An older catalog refresh cannot replace a newer snapshot', async () => {
     const visible = await page.evaluate(async () => {
       catalogEvents.close();

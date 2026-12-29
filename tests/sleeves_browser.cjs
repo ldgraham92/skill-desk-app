@@ -181,12 +181,17 @@ module.exports = async function sleevesCheck(browser, fixture, python, out) {
     await app.locator('.ed-status').filter({ hasText: 'Local draft saved' }).waitFor();
     await screenshot('split-editor');
     await page.setViewportSize(narrow);
+    // matchMedia dispatches its change event on the next rendering update.
+    await app.locator('[data-ed-view="Split view"][hidden]').waitFor({ state: 'attached' });
     assert.equal(await button('Split view').isVisible(), false);
+    assert.equal(await button('Write').getAttribute('aria-pressed'), 'true');
+    assert.equal(await body.inputValue(), first);
     await button('Preview').click();
     assert.equal(await app.locator('.ed-reading strong').innerText(), 'keyboard navigation');
     await fits();
     await screenshot('preview-compact');
     await page.setViewportSize(desktop);
+    await button('Split view').waitFor();
     await app.locator('#sl-back').click();
     await button('Edit a copy').click();
     assert.equal(await body.inputValue(), first);
@@ -231,6 +236,10 @@ module.exports = async function sleevesCheck(browser, fixture, python, out) {
     await page.locator('#replace-skill').click();
     await page.locator('#replace-skill').waitFor({ state: 'hidden' });
     assert.equal(readLocal(), installed);
+    await rollback.nth(1).waitFor();
+    await button('Instructions').click();
+    await content.filter({ hasText: 'keyboard navigation' }).waitFor();
+    assert.ok(!(await content.innerText()).includes('Keep related movements in sync.'));
     assert.deepEqual(errors, []);
   } catch (error) {
     if (page) {
