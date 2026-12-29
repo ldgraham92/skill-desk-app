@@ -108,7 +108,8 @@ async function syncCatalog() {
     if (signature !== lastCatalog) {
       lastCatalog = signature;
       skills.splice(0, skills.length, ...data.skills);
-      gallery.load(skills);
+      gallery.load(skills).then(() => window.Sleeves?.artLoaded());
+      window.Sleeves?.catalogChanged();
       if (view !== 'manage') refreshView(render);
     }
     const footer = document.querySelector('.sidebar footer');
@@ -137,6 +138,13 @@ async function syncCatalog() {
     document.querySelector('.sidebar footer').textContent =
       'Server disconnected. Showing last loaded skills.';
   }
+}
+// Templates may finish loading before this script. The initial render already
+// reads them. Subscribe to later changes only once refreshView is available.
+for (const event of ['skilldesk-templates', 'skilldesk-insights']) {
+  window.addEventListener(event, () => {
+    if (isLibrary()) refreshView(render);
+  });
 }
 // Boot only once the dialog handlers, renderer and focus restoration are ready.
 render();

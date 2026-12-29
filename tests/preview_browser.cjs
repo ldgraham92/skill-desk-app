@@ -48,9 +48,13 @@ module.exports = async function previewCheck(browser, fixture, python) {
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(line.slice('Skill-Desk: '.length));
     await page.locator('.instance-banner').filter({ hasText: 'Local agents disabled' }).waitFor();
-    await page.locator('#desk-summary').filter({ hasText: '11 skills · 12 copies' }).waitFor();
+    await page.locator('#sl-app .sl-main').waitFor();
     if (await page.locator('#walkthrough-skip').isVisible())
       await page.locator('#walkthrough-skip').click();
+    await page.locator('#sl-picker').click();
+    await page.locator('#sl-classic-link').click();
+    await page.locator('.shell').waitFor();
+    await page.locator('#desk-summary').filter({ hasText: '11 skills · 12 copies' }).waitFor();
     await page.locator('.skill-row[data-skill="code-review"]').click();
     await page.locator('[data-compare-copies]').click();
     await page.locator('#copy-comparison-result').filter({ hasText: 'diverged' }).waitFor();

@@ -8,6 +8,18 @@ Check the [Releases page](https://github.com/ldgraham92/skill-desk-app/releases)
 
 Already using 0.4.0 from the former repository? Your files and settings keep their locations. The old update feed may stop working. Install the next verified release from this repository manually. Historical tags preserve the migrated source history. The separate website is outside the app checkout.
 
+### Browse and edit
+
+Use the left and right arrows or swipe through your installed skills. Select a cover to read the instructions, inspect files or review archived revisions. The pencil opens the editor. Use **Library → All skills** for a list or **Ctrl K** (**Command K** on Mac) to search. **Library → Projects & agents** switches library scope.
+
+Choose **New skill** or edit an existing skill. **Write** accepts Markdown. **Preview** shows headings, lists, emphasis and code, and **Split view** shows both panes in wider windows. Embedded HTML, links and remote images remain inert. Working text is saved to **Library → Drafts** in the local profile. Wait for the saved indicator before quitting. **Review changes** shows the proposed edits and the destination. Confirm a replacement to archive the previous version. An installed name stays fixed during an edit. Synced Claude skills use **Edit a copy** and require a separate name.
+
+**Library → Detailed view** opens all management tools, collections, project reports and advanced import options. Choose **Cover view** in its sidebar to switch back. The app remembers this choice. Both layouts see the same libraries, bookmarks and custom illustrations.
+
+In a **Personal Preview**, look for **Local copy** at the top. The preview uses its own snapshot, keeps earlier preview edits, refreshes read-only Claude files on launch and never sends changes back to the original skill folders.
+
+### Import from Detailed view
+
 1. Open **Library**. Select personal libraries or add a local Git repository. Search by a phrase from the instructions, a note or a tag.
 2. For an empty library, choose **Add skill → Import GitHub or Markdown**. Paste this example and choose the agent that should see it.
 

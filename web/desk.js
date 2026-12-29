@@ -529,9 +529,3 @@ document.addEventListener('keydown', (e) => {
   const i = items.indexOf(e.target);
   items[Math.min(items.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
 });
-window.addEventListener('skilldesk-templates', () => {
-  if (isLibrary()) refreshView(render);
-});
-window.addEventListener('skilldesk-insights', () => {
-  if (isLibrary()) refreshView(render);
-});

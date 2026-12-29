@@ -21,6 +21,17 @@
   }
   const sidebar = document.querySelector('.sidebar');
   if (!sidebar) return;
+  // Only the regular desktop shell injects the native updater. Keep a single
+  // launcher visible in each layout without moving the sidebar's control.
+  const tools = document.querySelector('#sl-app .sd-tools');
+  let coverUpdates = document.getElementById('sl-app-updates');
+  if (tools && !coverUpdates) {
+    coverUpdates = updates.cloneNode(true);
+    coverUpdates.id = 'sl-app-updates';
+    coverUpdates.className = 'sd-icon';
+    coverUpdates.onclick = openUpdates;
+    tools.append(coverUpdates);
+  }
   let notice = document.getElementById('app-update-notice');
   if (!notice) {
     const style = document.createElement('style');
@@ -69,4 +80,12 @@
   notice.querySelector('button').title = notice.dataset.version
     ? `Version ${notice.dataset.version} available. Open Updates to review and install.`
     : 'Open Updates';
+  if (coverUpdates) {
+    coverUpdates.toggleAttribute('data-pending', !!label);
+    coverUpdates.setAttribute(
+      'aria-label',
+      label === labels.available ? 'Update available' : 'Updates',
+    );
+    coverUpdates.title = label ? label + ' · Open app updates' : 'App updates';
+  }
 })();

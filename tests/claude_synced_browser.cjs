@@ -97,6 +97,9 @@ module.exports = async function claudeSyncedCheck(browser, fixture, python, out)
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(url);
+    await page.locator('#sl-picker').click();
+    await page.locator('#sl-classic-link').click();
+    await page.locator('.shell').waitFor();
     const rows = page.locator('.skill-row');
     await rows.nth(5).waitFor();
     assert.equal(await rows.count(), 6);

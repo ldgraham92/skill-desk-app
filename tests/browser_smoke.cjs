@@ -28,7 +28,13 @@ const [url,fixture,out]=process.argv.slice(2);
  await checked('Existing previews discover synced Claude skills as read-only copies',async()=>{
   await require('./claude_synced_browser.cjs')(browser,fixture,process.argv[5],out);
  });
+ await checked('Covers, personal skill editing, draft recovery and archived rollback',async()=>{
+  await require('./sleeves_browser.cjs')(browser,fixture,process.argv[5],out);
+ });
  await page.goto(url);
+    await page.locator('#sl-picker').click();
+    await page.locator('#sl-classic-link').click();
+    await page.locator('.shell').waitFor();
  await checked('An empty library offers a local example without installing it',async()=>{
   await page.locator('.welcome').waitFor();
   assert.ok(await page.locator('#first-import').isVisible());
@@ -99,7 +105,7 @@ const [url,fixture,out]=process.argv.slice(2);
   assert.equal(await page.locator('#install-package').innerText(),'Install for Codex');await page.locator('#discard-draft').click();
   await page.locator('#saved-recommendations').click();await page.locator('[data-reset-choice]').click();await page.waitForFunction(()=>document.querySelectorAll('[data-reset-choice]').length===0);await close();
   await page.locator('#new-recommendations').click();await page.locator('#preview-usage').click();await page.locator('#run-recommendations').click();await review.waitFor();
-  await page.locator('[data-theme-toggle]').click();await page.screenshot({path:out+'/recommendations-simplified-light.png'});await page.locator('[data-theme-toggle]').click();
+  await page.locator('.shell [data-theme-toggle]').click();await page.screenshot({path:out+'/recommendations-simplified-light.png'});await page.locator('.shell [data-theme-toggle]').click();
   await review.click();await page.locator('#install-package').waitFor();await page.locator('.recommendation-destination summary').click();
   assert.ok((await page.locator('.recommendation-destination').innerText()).includes('/.codex/skills'));
   await page.screenshot({path:out+'/recommendation-review.png'});await page.locator('#install-package').click();
@@ -161,7 +167,7 @@ const [url,fixture,out]=process.argv.slice(2);
  });
  await checked('Light theme and narrow layout',async()=>{
   await page.locator('#project-agent').selectOption('codex');await page.locator('#preview-usage').click();await page.locator('.history-coverage').waitFor();
-  await page.locator('[data-theme-toggle]').click();assert.equal(await page.locator('html').getAttribute('data-theme'),'light');await contrast();await page.screenshot({animations:'disabled',path:out+'/history-light.png'});
+  await page.locator('.shell [data-theme-toggle]').click();assert.equal(await page.locator('html').getAttribute('data-theme'),'light');await contrast();await page.screenshot({animations:'disabled',path:out+'/history-light.png'});
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);await page.screenshot({animations:'disabled',path:out+'/history-mobile.png',fullPage:true});
   await reveal('#library-settings');await page.locator('#library-settings').click();await page.locator('.agent-capabilities summary').click();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);await page.screenshot({animations:'disabled',path:out+'/capabilities-mobile.png'});await close();
  });

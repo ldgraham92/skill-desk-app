@@ -47,7 +47,10 @@ WEB_ASSETS = {
        for name in ('library.js', 'sync.js', 'exit.js', 'manage.js', 'manage.css', 'workspace.js', 'onboarding.js',
                     'experience.js', 'workbench.js', 'maintenance.js', 'claude.js', 'desk-store.js',
                     'artwork.js', 'artwork.css', 'gallery.js', 'gallery.css', 'desk.js', 'desk.css', 'comparison.css', 'quick.js', 'quick.css',
-                    'insights.js', 'insights.css', 'nearby-qr.js')},
+                    'insights.js', 'insights.css', 'nearby-qr.js', 'sleeves.js', 'sleeves.css',
+                    'sleeve-icons.js', 'sleeve-covers.js', 'sleeve-covers.css', 'sleeve-editor.js', 'sleeve-editor.css')},
+    '/sleeves.webp': ('sleeves.webp', 'image/webp'),
+    '/inter-latin.woff2': ('inter-latin.woff2', 'font/woff2'),
     '/qr/index.js': ('index.js', 'text/javascript'),
     '/qr/decode.js': ('decode.js', 'text/javascript'),
 }
@@ -868,7 +871,7 @@ def request_handler(catalog, manager, projects, global_roots, descriptions, exit
             if path in {'/', '/index.html'}:
                 self.send_header('Content-Security-Policy',
                     f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'self' 'nonce-{nonce}'; "
-                    "img-src 'self' data:; connect-src 'self'; base-uri 'none'; object-src 'none'; "
+                    "font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; object-src 'none'; "
                     "frame-ancestors 'none'; form-action 'none'")
             self.send_header('Content-Type', mime)
             self.send_header('Cache-Control', 'no-store')

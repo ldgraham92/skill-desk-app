@@ -188,6 +188,7 @@ const gallery = (() => {
         if (choice) await deskStore.set(key(name), choice);
         else await deskStore.remove(key(name));
         choices.set(name, choice);
+        window.dispatchEvent(new CustomEvent('skilldesk-artwork', { detail: name }));
         refresh(name);
         if (save.isConnected) modal.close();
         toast(choice ? 'Artwork saved' : 'Automatic artwork restored');
@@ -205,5 +206,11 @@ const gallery = (() => {
     const button = e.target.closest('[data-art-edit]');
     if (button) open(button.dataset.artEdit);
   });
-  return { load, image, trigger };
+  function custom(name) {
+    const value = choices.get(name);
+    if (validImage(value?.png) || Object.hasOwn(SkillArt.names, value?.id))
+      return picture(name, false, value);
+    return '';
+  }
+  return { load, image, trigger, custom, open };
 })();
